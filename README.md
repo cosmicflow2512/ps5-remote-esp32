@@ -176,6 +176,8 @@ curl --data-binary @.pio/build/esp32dev/firmware.bin http://<ip>/api/ota   # upd
 
 ESP-IDF 5.5: `idf.py -DEXTRA_COMPONENT_DIRS=src build`.
 
+Releases are built by GitHub Actions ([`.github/workflows/firmware.yml`](.github/workflows/firmware.yml)): every push builds the firmware, a tag `vX.Y.Z` matching `FW_VERSION` publishes `ps5-remote-factory.bin` and `firmware.bin`.
+
 ## License
 
 MIT, see [LICENSE](LICENSE). Contains code adapted from wake-on-pad, wakepsx-on-bt and the ESP-IDF HID example, see [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES).
