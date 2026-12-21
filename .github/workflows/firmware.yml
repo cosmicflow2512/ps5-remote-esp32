@@ -1,5 +1,6 @@
 # Builds the firmware on every push and pull request.
-# A tag vX.Y.Z (matching FW_VERSION in src/app.h) also publishes a GitHub release with:
+# A tag vX.Y.Z (matching FW_VERSION in src/app.h) - pushed, or created with a release in the
+# GitHub web UI - also attaches to that release (created if missing):
 #   ps5-remote-factory.bin  first install over USB, flash at offset 0x0
 #   firmware.bin            update over Wi-Fi (web UI > Device > Firmware, or /api/ota)
 name: Firmware
@@ -8,8 +9,13 @@ on:
   push:
     branches: [main]
     tags: ['v*']
+  release:
+    types: [published]
   pull_request:
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
 
 permissions:
   contents: write   # needed to create the release on tags
@@ -70,5 +76,9 @@ jobs:
 
           For original ESP32 boards with 4 MB flash (ESP32-WROOM-32 / WROVER). Not for ESP32-S2/S3/C3/C6.
           EOF
-          gh release create "$GITHUB_REF_NAME" --title "PS5 Remote ${GITHUB_REF_NAME#v}" --notes-file notes.md \
-            dist/ps5-remote-factory.bin dist/firmware.bin dist/SHA256SUMS.txt LICENSE THIRD_PARTY_LICENSES
+          files="dist/ps5-remote-factory.bin dist/firmware.bin dist/SHA256SUMS.txt LICENSE THIRD_PARTY_LICENSES"
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" --clobber $files
+          else
+            gh release create "$GITHUB_REF_NAME" --title "PS5 Remote ${GITHUB_REF_NAME#v}" --notes-file notes.md $files
+          fi
