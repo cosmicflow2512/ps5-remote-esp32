@@ -215,20 +215,21 @@ char *payload_list_json(void)
         cJSON_AddStringToObject(o, "name", l.v[i].name);
         cJSON_AddBoolToObject(o, "show", l.v[i].flags & PAYLOAD_SHOW);
         cJSON_AddBoolToObject(o, "update", l.v[i].flags & PAYLOAD_UPDATE);
+        cJSON_AddBoolToObject(o, "quick", l.v[i].flags & PAYLOAD_QUICK);
         cJSON_AddItemToArray(arr, o);
     }
     list_free(&l);
-    cJSON_AddStringToObject(root, "first_macro", g_cfg.payload_macro);
+    cJSON_AddStringToObject(root, "quick_macro", g_cfg.quick_macro);
     char *out = cJSON_PrintUnformatted(root);
     cJSON_Delete(root);
     return out;
 }
 
-void payload_each_shown(void (*cb)(const char *ref, const char *name, void *arg), void *arg)
+void payload_each(unsigned flag, void (*cb)(const char *ref, const char *name, void *arg), void *arg)
 {
     list_t l;
     list_load(&l);
-    for (size_t i = 0; i < l.n; i++) if (l.v[i].flags & PAYLOAD_SHOW) cb(l.v[i].ref, l.v[i].name, arg);
+    for (size_t i = 0; i < l.n; i++) if (l.v[i].flags & flag) cb(l.v[i].ref, l.v[i].name, arg);
     list_free(&l);
 }
 
@@ -244,7 +245,7 @@ static unsigned payload_info(const char *ref, char *name, size_t n)
     return flags;
 }
 
-bool payload_set(const char *ref, const char *name, int show, int update, char *err, size_t errlen)
+bool payload_set(const char *ref, const char *name, int show, int update, int quick, char *err, size_t errlen)
 {
     if (!payload_ref_valid(ref)) { snprintf(err, errlen, "payload id: a-z 0-9 . _ - (max %d characters)", PAYLOAD_REF_MAX); return false; }
     list_t l;
@@ -259,6 +260,7 @@ bool payload_set(const char *ref, const char *name, int show, int update, char *
         it->flags &= ~PAYLOAD_HIDDEN;
         if (show >= 0) it->flags = (it->flags & ~PAYLOAD_SHOW) | (show ? PAYLOAD_SHOW : 0);
         if (update >= 0) it->flags = (it->flags & ~PAYLOAD_UPDATE) | (update ? PAYLOAD_UPDATE : 0);
+        if (quick >= 0) it->flags = (it->flags & ~PAYLOAD_QUICK) | (quick ? PAYLOAD_QUICK : 0);
         ok = list_save(&l, &dropped);
     }
     unlock();
@@ -671,23 +673,47 @@ bool payload_running_manager(void)
     return g_cfg.ps5_ip[0] && net_connected() && net_tcp_open(g_cfg.ps5_ip, PM_PORT, 1500);
 }
 
-bool payload_enqueue(const char *ref, const char *first, const char *macro, char *err, size_t errlen)
+bool payload_start(const char *ref, char *err, size_t errlen)
 {
     if (!payload_ref_valid(ref)) { snprintf(err, errlen, "invalid payload id"); return false; }
     kb_cmd_t *cmd = malloc(sizeof(*cmd));
     if (!cmd) { snprintf(err, errlen, "out of memory"); return false; }
     kb_cmd_defaults(cmd);
-    char name[NAME_MAX_LEN + 1];
-    payload_info(ref, name, sizeof(name));
-    int n;
-    if (!first) cmd->payload_wait_ms = PAYLOAD_WAIT_DIRECT_MS;
-    if (first && first[0] && seq_starts_payload(first, ref)) n = snprintf(cmd->seq, sizeof(cmd->seq), "%s", first);
-    else n = snprintf(cmd->seq, sizeof(cmd->seq), "%s%spayload:%s", first ? first : "", first && first[0] ? ", " : "", ref);
-    if (first && first[0]) snprintf(cmd->label, sizeof(cmd->label), "%.15s + %s", macro, name);
-    else strlcpy(cmd->label, name, sizeof(cmd->label));
-    bool ok = n < (int)sizeof(cmd->seq);
-    if (!ok) snprintf(err, errlen, "%.15s is too long to add a payload", macro);
-    ok = ok && kb_enqueue(cmd, err, errlen);
+    cmd->payload_wait_ms = PAYLOAD_WAIT_DIRECT_MS;
+    snprintf(cmd->seq, sizeof(cmd->seq), "payload:%s", ref);
+    payload_info(ref, cmd->label, sizeof(cmd->label));
+    bool ok = kb_enqueue(cmd, err, errlen);
     free(cmd);
+    return ok;
+}
+
+typedef struct { kb_cmd_t *cmd; const char *first; size_t len; int n; char name[NAME_MAX_LEN + 1]; } quick_t;
+
+static void quick_add(const char *ref, const char *name, void *arg)
+{
+    quick_t *q = arg;
+    if (!q->n++) strlcpy(q->name, name, sizeof(q->name));
+    if (q->first[0] && seq_starts_payload(q->first, ref)) return;       /* the macro starts it itself */
+    if (q->len < sizeof(q->cmd->seq))
+        q->len += snprintf(q->cmd->seq + q->len, sizeof(q->cmd->seq) - q->len, "%spayload:%s", q->len ? ", " : "", ref);
+}
+
+bool quick_enqueue(const char *first, const char *macro, char *err, size_t errlen)
+{
+    quick_t q = {.cmd = malloc(sizeof(kb_cmd_t)), .first = first};
+    if (!q.cmd) { snprintf(err, errlen, "out of memory"); return false; }
+    kb_cmd_defaults(q.cmd);
+    q.len = strlcpy(q.cmd->seq, first, sizeof(q.cmd->seq));
+    payload_each(PAYLOAD_QUICK, quick_add, &q);
+    char what[NAME_MAX_LEN + 1] = "";
+    if (q.n == 1) strlcpy(what, q.name, sizeof(what));
+    else if (q.n) snprintf(what, sizeof(what), "%d payloads", q.n);
+    const char *m = first[0] ? macro : "";
+    snprintf(q.cmd->label, sizeof(q.cmd->label), "%.15s%s%s", m, m[0] && q.n ? " + " : "", what);
+    bool ok = false;
+    if (!q.len) snprintf(err, errlen, "quick start: choose a macro or a payload first");
+    else if (q.len >= sizeof(q.cmd->seq)) snprintf(err, errlen, "quick start: too many payloads");
+    else ok = kb_enqueue(q.cmd, err, errlen);
+    free(q.cmd);
     return ok;
 }

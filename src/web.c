@@ -370,7 +370,7 @@ static esp_err_t send_payloads(httpd_req_t *req)
 }
 
 /* GET  /api/payloads           stored list
-   POST /api/payloads?ref=<id>  change an entry, or add it: [&name=][&show=0|1][&update=0|1]; &delete=1 removes it */
+   POST /api/payloads?ref=<id>  change an entry, or add it: [&name=][&show=0|1][&update=0|1][&quick=0|1]; &delete=1 removes it */
 static esp_err_t h_payloads(httpd_req_t *req)
 {
     if (req->method == HTTP_GET) return send_payloads(req);
@@ -378,7 +378,8 @@ static esp_err_t h_payloads(httpd_req_t *req)
     query_param(req, "ref", ref, sizeof(ref));
     query_param(req, "name", name, sizeof(name));
     bool ok = query_int(req, "delete", 0, 0, 1) ? payload_remove(ref, err, sizeof(err))
-            : payload_set(ref, name, query_int(req, "show", -1, -1, 1), query_int(req, "update", -1, -1, 1), err, sizeof(err));
+            : payload_set(ref, name, query_int(req, "show", -1, -1, 1), query_int(req, "update", -1, -1, 1),
+                          query_int(req, "quick", -1, -1, 1), err, sizeof(err));
     return ok ? send_payloads(req) : send_error(req, "400 Bad Request", err);
 }
 
@@ -394,7 +395,15 @@ static esp_err_t h_payloads_launch(httpd_req_t *req)
 {
     char err[96], ref[PAYLOAD_REF_MAX * 3 + 1] = "";
     query_param(req, "ref", ref, sizeof(ref));
-    int r = payload_start(ref, err, sizeof(err));
+    if (!payload_start(ref, err, sizeof(err))) return send_error(req, "409 Conflict", err);
+    return send_json(req, "200 OK", "{\"ok\":true,\"queued\":true}");
+}
+
+/* POST /api/quick_start   macro quick_macro, then the payloads with quick=1 */
+static esp_err_t h_quick_start(httpd_req_t *req)
+{
+    char err[96];
+    int r = quick_start(err, sizeof(err));
     if (r < 0) return send_error(req, "409 Conflict", err);
     return send_json(req, "200 OK", r ? "{\"ok\":true,\"waking\":true}" : "{\"ok\":true,\"queued\":true}");
 }
@@ -784,6 +793,7 @@ void web_start(void)
         {.uri = "/api/payloads",      .method = HTTP_POST,   .handler = h_payloads},
         {.uri = "/api/payloads/load", .method = HTTP_POST,   .handler = h_payloads_load},
         {.uri = "/api/payloads/launch", .method = HTTP_POST, .handler = h_payloads_launch},
+        {.uri = "/api/quick_start",   .method = HTTP_POST,   .handler = h_quick_start},
         {.uri = "/api/pair",          .method = HTTP_POST,   .handler = h_pair},
         {.uri = "/api/unpair",        .method = HTTP_POST,   .handler = h_unpair},
         {.uri = "/api/connect",       .method = HTTP_POST,   .handler = h_connect},

@@ -7,7 +7,7 @@
  *   <base>/settings          settings JSON (same as GET /api/settings)
  *   <base>/macro_steps       steps of the selected macro (plain text)
  *   <base>/cmd/<action>      wake, run (payload = macro), start, run_macro, disconnect, pair, reboot, key (payload = key),
- *                            payload (payload = id of a payload in the Payload Manager)
+ *                            quick_start, payload (payload = id of a payload in the Payload Manager)
  *   <base>/set/<name>        settings, selected_macro, macro_steps
  */
 #include <string.h>
@@ -204,7 +204,7 @@ static void payload_button(const char *ref, const char *name, void *arg)
 static void disc_payloads(void)
 {
     char *ids = NULL, *save = NULL;
-    payload_each_shown(payload_button, &ids);
+    payload_each(PAYLOAD_SHOW, payload_button, &ids);
     /* switched off or removed since the last publish */
     for (char *o = s_payloads_published ? strtok_r(s_payloads_published, ",", &save) : NULL; o; o = strtok_r(NULL, ",", &save)) {
         if (!name_in_list(o, ids ? ids : "")) disc_remove("button", o);
@@ -217,6 +217,7 @@ static void publish_discovery(void)
 {
     char x[512];
     disc_button("wake", "Turn on console", "mdi:power", "wake", "PRESS", NULL);
+    disc_button("quick_start", "Quick start", "mdi:rocket-launch", "quick_start", "PRESS", NULL);
     disc_button("disconnect", "Disconnect keyboard", "mdi:bluetooth-off", "disconnect", "PRESS", NULL);
     disc_button("pair", "Keyboard pairing mode", "mdi:bluetooth-connect", "pair", "PRESS", "config");
     snprintf(x, sizeof(x), "\"command_topic\":\"%s/cmd/reboot\",\"payload_press\":\"PRESS\",\"device_class\":\"restart\","
@@ -344,7 +345,9 @@ static void handle(const char *topic, const char *payload)
         if (!kb_enqueue(&cmd, err, sizeof(err))) app_set_error(err);
         else kb_record_key(payload);
     } else if (!strcmp(t, "/cmd/payload")) {
-        if (payload_start(payload, err, sizeof(err)) < 0) app_set_error(err);
+        if (!payload_start(payload, err, sizeof(err))) app_set_error(err);
+    } else if (!strcmp(t, "/cmd/quick_start")) {
+        if (quick_start(err, sizeof(err)) < 0) app_set_error(err);
     } else if (!strcmp(t, "/cmd/disconnect")) {
         kb_disconnect();
     } else if (!strcmp(t, "/cmd/pair")) {

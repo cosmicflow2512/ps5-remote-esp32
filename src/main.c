@@ -264,39 +264,42 @@ int macro_begin(const char *name, char *run, size_t runlen, char *err, size_t er
     return wake_request(WAKE_THEN_MACRO, name, err, errlen) ? 1 : -1;
 }
 
-/* Payload to start after the macro, kept over the restarts that turning the console on needs. */
-#define AFTER_MAGIC 0x41465431u
-typedef struct { uint32_t magic; char macro[MACRO_NAME_MAX + 1]; char ref[PAYLOAD_REF_MAX + 1]; } after_t;
-static RTC_NOINIT_ATTR after_t s_after;
+/* Marks a macro that waits for the console as a quick start (payloads follow), kept over the
+   restarts that turning the console on needs. */
+#define QUICK_MAGIC 0x51534731u
+static RTC_NOINIT_ATTR uint32_t s_quick;
 
-static void after_clear(void) { s_after.magic = 0; }
+static void count_payload(const char *ref, const char *name, void *arg) { (*(int *)arg)++; }
 
-static bool after_get(const char *macro, char *ref, size_t len)
+int quick_start(char *err, size_t errlen)
 {
-    if (s_after.magic != AFTER_MAGIC) return false;
-    s_after.macro[sizeof(s_after.macro) - 1] = 0;
-    s_after.ref[sizeof(s_after.ref) - 1] = 0;
-    if (strcmp(s_after.macro, macro) != 0) return false;
-    strlcpy(ref, s_after.ref, len);
-    return true;
-}
-
-int payload_start(const char *ref, char *err, size_t errlen)
-{
-    if (!payload_ref_valid(ref)) { snprintf(err, errlen, "invalid payload id"); return -1; }
-    const char *macro = g_cfg.payload_macro;
-    if (!macro[0] || payload_running_manager()) return payload_enqueue(ref, NULL, NULL, err, errlen) ? 0 : -1;
-    char *run = malloc(SEQ_MAX_LEN);
-    if (!run) { snprintf(err, errlen, "out of memory"); return -1; }
-    strlcpy(s_after.macro, macro, sizeof(s_after.macro));
-    strlcpy(s_after.ref, ref, sizeof(s_after.ref));
-    s_after.magic = AFTER_MAGIC;
-    int r = macro_begin(macro, run, SEQ_MAX_LEN, err, errlen);
-    if (r != 1) {                               /* no restart: queue macro and payload now */
-        after_clear();
+    const char *macro = g_cfg.quick_macro;
+    int payloads = 0;
+    payload_each(PAYLOAD_QUICK, count_payload, &payloads);
+    if (!macro[0]) return quick_enqueue("", "", err, errlen) ? 0 : -1;
+    char *run = malloc(SEQ_MAX_LEN), *seq = macro_load(macro);
+    int r = -1;
+    if (!run) {
+        snprintf(err, errlen, "out of memory");
+    } else if (!seq) {
+        snprintf(err, errlen, "quick start: macro %s does not exist", macro);
+    } else {
+        /* A macro without steps of its own for a jailbroken console would jailbreak it again. */
+        char ifjb[MACRO_NAME_MAX + 1];
+        bool own = (seq_options(seq, ifjb, sizeof(ifjb)) & (OPT_SKIPJB | OPT_IFJB)) || seq_jb_branch(seq, run, SEQ_MAX_LEN);
+        if (payloads && !own && payload_running_manager()) {
+            app_set_info("Payload Manager already running - macro skipped");
+            r = 2;
+        } else {
+            s_quick = QUICK_MAGIC;
+            r = macro_begin(macro, run, SEQ_MAX_LEN, err, errlen);
+        }
+        if (r != 1) s_quick = 0;                /* no restart: queue it now */
         if (r == 2) run[0] = 0;                 /* already jailbroken, the macro has nothing to do */
-        if (r >= 0) r = payload_enqueue(ref, run, macro, err, errlen) ? 0 : -1;
+        if (r == 2 && !payloads) r = 0;
+        else if (r == 0 || r == 2) r = quick_enqueue(run, macro, err, errlen) ? 0 : -1;
     }
+    free(seq);
     free(run);
     return r;
 }
@@ -358,7 +361,7 @@ static void routine_task(void *arg)
         }
         if (!ready) {
             resume_clear();
-            after_clear();
+            s_quick = 0;
             app_set_activity("Failed: %s - console did not come online", s_pending_macro);
             app_set_error("console did not come online (timeout)");
             app_set_status("idle");
@@ -378,14 +381,14 @@ static void routine_task(void *arg)
     free(seq);
     ESP_LOGI(TAG, "console ready (macro %s)", s_pending_macro);
     static char run[SEQ_MAX_LEN];
-    static char after[PAYLOAD_REF_MAX + 1];
-    bool then_payload = after_get(s_pending_macro, after, sizeof(after));
+    int payloads = 0;
+    if (s_quick == QUICK_MAGIC && strcmp(s_pending_macro, g_cfg.quick_macro) == 0) payload_each(PAYLOAD_QUICK, count_payload, &payloads);
     resume_clear();
-    after_clear();
+    s_quick = 0;
     int choice = jb_choice(s_pending_macro, opt, ifjb, run, sizeof(run));
-    if (then_payload) {
+    if (payloads) {
         if (choice == 2) run[0] = 0;
-        if (!payload_enqueue(after, run, s_pending_macro, err, sizeof(err))) {
+        if (!quick_enqueue(run, s_pending_macro, err, sizeof(err))) {
             app_set_error(err);
             app_set_status("idle");
         }
@@ -445,6 +448,6 @@ void app_main(void)
     net_init();
     app_set_status("idle");
 
-    if (!then_macro) after_clear();
+    if (!then_macro) s_quick = 0;
     if (then_macro) xTaskCreate(routine_task, "routine", 8192, NULL, 4, NULL);
 }

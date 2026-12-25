@@ -28,7 +28,7 @@ typedef struct {
     /* remote start routine */
     char     ps5_ip[IP_STR_LEN];            /* optional: wait for ping instead of a fixed boot delay */
     char     start_macro[MACRO_NAME_MAX + 1];
-    char     payload_macro[MACRO_NAME_MAX + 1];  /* run before a payload while the Payload Manager is not running */
+    char     quick_macro[MACRO_NAME_MAX + 1];    /* quick start: macro that runs before the ticked payloads */
     uint16_t boot_delay_s;                  /* used when ps5_ip is empty */
     uint16_t online_delay_s;                /* wait after the console is on */
     uint16_t jb_port;                       /* TCP port open while jailbroken (0 = no check) */
@@ -140,6 +140,7 @@ int  macro_count(void);
 #define PAYLOAD_UPDATE   0x02   /* let the Payload Manager update it before every start */
 #define PAYLOAD_HIDDEN   0x04   /* removed from the list by the user, still installed on the console */
 #define PAYLOAD_MANUAL   0x08   /* added by id, not reported by the console */
+#define PAYLOAD_QUICK    0x10   /* started by the quick start */
 #define PAYLOAD_WAIT_MACRO_MS   90000   /* in a macro the jailbreak may still be running */
 #define PAYLOAD_WAIT_DIRECT_MS  8000
 
@@ -148,16 +149,16 @@ void payload_init(void);
 int  payload_fetch(bool automatic, char *err, size_t errlen);    /* reads the list from the console; count or -1 */
 void payload_auto_refresh(bool console_on);      /* called by the presence task */
 char *payload_list_json(void);                   /* stored list; caller frees with cJSON_free */
-void payload_each_shown(void (*cb)(const char *ref, const char *name, void *arg), void *arg);
-/* change (or add) a list entry; show/update: 0, 1 or -1 = leave as it is */
-bool payload_set(const char *ref, const char *name, int show, int update, char *err, size_t errlen);
+void payload_each(unsigned flag, void (*cb)(const char *ref, const char *name, void *arg), void *arg);
+/* change (or add) a list entry; show/update/quick: 0, 1 or -1 = leave as it is */
+bool payload_set(const char *ref, const char *name, int show, int update, int quick, char *err, size_t errlen);
 bool payload_remove(const char *ref, char *err, size_t errlen);
 bool payload_running_manager(void);              /* does the Payload Manager answer? */
-/* first = steps to run before it (NULL: none, start it now), macro = their name for the activity line */
-bool payload_enqueue(const char *ref, const char *first, const char *macro, char *err, size_t errlen);
-/* Start a payload from a button: at once if the Payload Manager is running, otherwise after
-   the macro payload_macro. 1 = the console is being turned on first, 0 = queued, -1 = error. */
-int payload_start(const char *ref, char *err, size_t errlen);
+bool payload_start(const char *ref, char *err, size_t errlen);   /* queue one payload */
+/* Queue the quick start: the steps in first ("" = none) of the macro, then the ticked payloads. */
+bool quick_enqueue(const char *first, const char *macro, char *err, size_t errlen);
+/* Macro quick_macro, then the ticked payloads. 1 = the console is being turned on first, 0 = queued, -1 = error. */
+int quick_start(char *err, size_t errlen);
 /* waits for the Payload Manager, updates if chosen, starts it. Blocks; used by the keyboard task. */
 bool payload_run(const char *ref, uint32_t wait_ms, char *err, size_t errlen);
 
