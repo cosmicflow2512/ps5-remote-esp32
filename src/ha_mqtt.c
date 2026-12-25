@@ -7,7 +7,8 @@
  *   <base>/settings          settings JSON (same as GET /api/settings)
  *   <base>/macro_steps       steps of the selected macro (plain text)
  *   <base>/cmd/<action>      wake, run (payload = macro), start, run_macro, disconnect, pair, reboot, key (payload = key),
- *                            quick_start, payload (payload = id of a payload in the Payload Manager)
+ *                            quick_start (payload = its number), start_payload (the one chosen in the select),
+ *                            payload (payload = id of a payload in the Payload Manager)
  *   <base>/set/<name>        settings, selected_macro, macro_steps
  */
 #include <string.h>
@@ -37,6 +38,7 @@ static char s_node[24];        /* ps5remote_xxxxxx */
 static char s_base[40];        /* ps5remote/xxxxxx */
 static char s_macros_published[512];
 static char *s_payloads_published;      /* object ids, comma separated */
+static char s_sel_ref[PAYLOAD_REF_MAX + 1], s_sel_option[PAYLOAD_REF_MAX + 1];   /* payload chosen in the select */
 static char s_uri[96], s_user[48], s_pass[64], s_will[64];
 
 bool ha_mqtt_connected(void) { return s_connected; }
@@ -80,11 +82,14 @@ static void disc(const char *component, const char *obj, const char *name, const
 {
     char topic[224];
     snprintf(topic, sizeof(topic), "%s/%s/%s/%s/config", g_cfg.mqtt_prefix, component, s_node, obj);
-    int o = snprintf(s_buf, BUF_LEN, "{\"name\":\"%s\",\"unique_id\":\"%s_%s\",", name, s_node, obj);
-    o += dev_block(s_buf + o, BUF_LEN - o);
-    if (extra && extra[0]) o += snprintf(s_buf + o, BUF_LEN - o, ",%s", extra);
-    snprintf(s_buf + o, BUF_LEN - o, "}");
-    pub(topic, s_buf, true);
+    size_t len = strlen(extra) + 768;
+    char *buf = malloc(len);
+    if (!buf) return;
+    int o = snprintf(buf, len, "{\"name\":\"%s\",\"unique_id\":\"%s_%s\",", name, s_node, obj);
+    o += dev_block(buf + o, len - o);
+    snprintf(buf + o, len - o, ",%s}", extra);
+    pub(topic, buf, true);
+    free(buf);
 }
 
 static void disc_button(const char *obj, const char *name, const char *icon, const char *cmd, const char *payload, const char *cat)
@@ -213,11 +218,79 @@ static void disc_payloads(void)
     s_payloads_published = ids;
 }
 
+/* One button per quick start. The entity id holds its number, so it stays when it is renamed. */
+static void disc_quick(void)
+{
+    for (int id = 1; id <= QUICK_MAX; id++) {
+        char obj[24] = "quick_start", num[4], name[48], x[320];
+        snprintf(num, sizeof(num), "%d", id);
+        if (id > 1) snprintf(obj, sizeof(obj), "quick_start_%d", id);
+        if (!quick_name(id, name, sizeof(name))) { disc_remove("button", obj); continue; }
+        snprintf(x, sizeof(x), "\"command_topic\":\"%s/cmd/quick_start\",\"payload_press\":\"%s\",\"icon\":\"mdi:rocket-launch\","
+                 "\"default_entity_id\":\"button.ps5_remote_%s\"", s_base, num, obj);
+        disc("button", obj, name, x);
+    }
+}
+
+/* Select with every payload in the list, plus a button that starts the chosen one. If two
+   payloads have the same name, the second one is listed by its id. */
+typedef struct { char *json; size_t len; bool have; const char *option; } options_t;
+
+static void payload_option(const char *ref, const char *name, void *arg)
+{
+    options_t *o = arg;
+    char item[PAYLOAD_REF_MAX + 4];
+    snprintf(item, sizeof(item), "\"%s\"", name);
+    if (o->json && strstr(o->json, item)) snprintf(item, sizeof(item), "\"%s\"", ref);
+    size_t n = strlen(item);
+    char *j = realloc(o->json, o->len + n + 2);
+    if (!j) return;
+    snprintf(j + o->len, n + 2, "%s%s", o->len ? "," : "", item);
+    o->len += n + (o->len ? 1 : 0);
+    o->json = j;
+    item[n - 1] = 0;
+    if (!strcmp(ref, s_sel_ref) && !strcmp(item + 1, s_sel_option)) o->have = true;
+    if (o->option && !strcmp(item + 1, o->option)) {        /* chosen just now */
+        strlcpy(s_sel_ref, ref, sizeof(s_sel_ref));
+        strlcpy(s_sel_option, o->option, sizeof(s_sel_option));
+        o->have = true;
+    }
+}
+
+static void publish_selected_payload(void)
+{
+    char topic[64];
+    snprintf(topic, sizeof(topic), "%s/selected_payload", s_base);
+    pub(topic, s_sel_option[0] ? s_sel_option : "None", true);
+}
+
+static void disc_payload_select(void)
+{
+    options_t o = {0};
+    payload_each(0, payload_option, &o);
+    if (!o.json) {
+        disc_remove("select", "payload");
+        disc_remove("button", "start_payload");
+        return;
+    }
+    if (!o.have) s_sel_ref[0] = s_sel_option[0] = 0;        /* no longer in the list */
+    size_t len = o.len + 256;
+    char *x = malloc(len);
+    if (x) {
+        snprintf(x, len, "\"command_topic\":\"%s/set/selected_payload\",\"state_topic\":\"%s/selected_payload\","
+                 "\"options\":[%s],\"icon\":\"mdi:package-variant\"", s_base, s_base, o.json);
+        disc("select", "payload", "Payload", x);
+    }
+    free(x);
+    free(o.json);
+    disc_button("start_payload", "Start selected payload", "mdi:play-circle-outline", "start_payload", "PRESS", NULL);
+    publish_selected_payload();
+}
+
 static void publish_discovery(void)
 {
     char x[512];
     disc_button("wake", "Turn on console", "mdi:power", "wake", "PRESS", NULL);
-    disc_button("quick_start", "Quick start", "mdi:rocket-launch", "quick_start", "PRESS", NULL);
     disc_button("disconnect", "Disconnect keyboard", "mdi:bluetooth-off", "disconnect", "PRESS", NULL);
     disc_button("pair", "Keyboard pairing mode", "mdi:bluetooth-connect", "pair", "PRESS", "config");
     snprintf(x, sizeof(x), "\"command_topic\":\"%s/cmd/reboot\",\"payload_press\":\"PRESS\",\"device_class\":\"restart\","
@@ -230,9 +303,14 @@ static void publish_discovery(void)
     disc_button("key_right", "Key right", "mdi:arrow-right-bold", "key", "right", NULL);
     disc_button("key_enter", "Key enter", "mdi:keyboard-return", "key", "enter", NULL);
     disc_button("key_back", "Key back", "mdi:keyboard-esc", "key", "esc", NULL);
+    disc_button("key_backspace", "Key backspace", "mdi:backspace-outline", "key", "backspace", NULL);
+    disc_button("key_home", "Key PS Home", "mdi:home-outline", "key", "hold:pause:1500", NULL);
+    disc_button("key_control_center", "Key PS Control Center", "mdi:controller", "key", "pause", NULL);
 
+    disc_quick();
     disc_macros();
     disc_payloads();
+    disc_payload_select();
     snprintf(x, sizeof(x),
              "\"command_topic\":\"%s/set/macro_steps\",\"state_topic\":\"%s/macro_steps\",\"max\":255,"
              "\"icon\":\"mdi:format-list-numbered\"", s_base, s_base);
@@ -347,7 +425,16 @@ static void handle(const char *topic, const char *payload)
     } else if (!strcmp(t, "/cmd/payload")) {
         if (!payload_start(payload, err, sizeof(err))) app_set_error(err);
     } else if (!strcmp(t, "/cmd/quick_start")) {
-        if (quick_start(err, sizeof(err)) < 0) app_set_error(err);
+        if (quick_start(atoi(payload), err, sizeof(err)) < 0) app_set_error(err);
+    } else if (!strcmp(t, "/cmd/start_payload")) {
+        if (!s_sel_ref[0]) app_set_error("select a payload first");
+        else if (!payload_start(s_sel_ref, err, sizeof(err))) app_set_error(err);
+    } else if (!strcmp(t, "/set/selected_payload")) {
+        options_t o = {.option = payload};
+        payload_each(0, payload_option, &o);
+        free(o.json);
+        if (!o.have || strcmp(s_sel_option, payload) != 0) app_set_error("unknown payload");
+        publish_selected_payload();
     } else if (!strcmp(t, "/cmd/disconnect")) {
         kb_disconnect();
     } else if (!strcmp(t, "/cmd/pair")) {

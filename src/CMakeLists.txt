@@ -1,4 +1,4 @@
-idf_component_register(SRCS "main.c" "settings.c" "wake.c" "kb.c" "net.c" "web.c" "ha_mqtt.c" "log.c" "payload.c"
+idf_component_register(SRCS "main.c" "settings.c" "wake.c" "kb.c" "net.c" "web.c" "ha_mqtt.c" "log.c" "payload.c" "quick.c"
                     INCLUDE_DIRS "."
                     EMBED_TXTFILES "index.html"
                     PRIV_REQUIRES bt mbedtls json nvs_flash esp_wifi esp_netif esp_event esp_http_server

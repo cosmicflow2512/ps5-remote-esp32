@@ -370,7 +370,7 @@ static esp_err_t send_payloads(httpd_req_t *req)
 }
 
 /* GET  /api/payloads           stored list
-   POST /api/payloads?ref=<id>  change an entry, or add it: [&name=][&show=0|1][&update=0|1][&quick=0|1]; &delete=1 removes it */
+   POST /api/payloads?ref=<id>  change an entry, or add it: [&name=][&show=0|1][&update=0|1]; &delete=1 removes it */
 static esp_err_t h_payloads(httpd_req_t *req)
 {
     if (req->method == HTTP_GET) return send_payloads(req);
@@ -378,8 +378,7 @@ static esp_err_t h_payloads(httpd_req_t *req)
     query_param(req, "ref", ref, sizeof(ref));
     query_param(req, "name", name, sizeof(name));
     bool ok = query_int(req, "delete", 0, 0, 1) ? payload_remove(ref, err, sizeof(err))
-            : payload_set(ref, name, query_int(req, "show", -1, -1, 1), query_int(req, "update", -1, -1, 1),
-                          query_int(req, "quick", -1, -1, 1), err, sizeof(err));
+            : payload_set(ref, name, query_int(req, "show", -1, -1, 1), query_int(req, "update", -1, -1, 1), err, sizeof(err));
     return ok ? send_payloads(req) : send_error(req, "400 Bad Request", err);
 }
 
@@ -399,11 +398,46 @@ static esp_err_t h_payloads_launch(httpd_req_t *req)
     return send_json(req, "200 OK", "{\"ok\":true,\"queued\":true}");
 }
 
-/* POST /api/quick_start   macro quick_macro, then the payloads with quick=1 */
+/* GET  /api/quick   list of quick starts
+   POST /api/quick   form body name=&macro=&payloads=<id>,<id>: add one, with ?id=<n> change it; ?id=<n>&delete=1 removes it */
+static esp_err_t h_quick(httpd_req_t *req)
+{
+    if (req->method == HTTP_POST) {
+        char err[96];
+        int id = query_int(req, "id", 0, 0, QUICK_MAX);
+        bool ok;
+        if (query_int(req, "delete", 0, 0, 1)) {
+            ok = quick_remove(id, err, sizeof(err));
+        } else {
+            char *body = read_body(req, 4096), *save = NULL;
+            if (!body) return send_error(req, "400 Bad Request", "send name, macro and payloads as form data");
+            const char *name = "", *macro = "", *payloads = "";
+            for (char *pair = strtok_r(body, "&", &save); pair; pair = strtok_r(NULL, "&", &save)) {
+                char *val = strchr(pair, '=');
+                if (!val) continue;
+                *val++ = 0;
+                url_decode(val);
+                if (!strcmp(pair, "name")) name = val;
+                else if (!strcmp(pair, "macro")) macro = val;
+                else if (!strcmp(pair, "payloads")) payloads = val;
+            }
+            ok = quick_set(id, name, macro, payloads, err, sizeof(err));
+            free(body);
+        }
+        if (!ok) return send_error(req, "400 Bad Request", err);
+    }
+    char *out = quick_json();
+    if (!out) return httpd_resp_send_500(req);
+    esp_err_t r = send_json(req, "200 OK", out);
+    cJSON_free(out);
+    return r;
+}
+
+/* POST /api/quick/start?id=<n> */
 static esp_err_t h_quick_start(httpd_req_t *req)
 {
     char err[96];
-    int r = quick_start(err, sizeof(err));
+    int r = quick_start(query_int(req, "id", 0, 0, QUICK_MAX), err, sizeof(err));
     if (r < 0) return send_error(req, "409 Conflict", err);
     return send_json(req, "200 OK", r ? "{\"ok\":true,\"waking\":true}" : "{\"ok\":true,\"queued\":true}");
 }
@@ -793,7 +827,9 @@ void web_start(void)
         {.uri = "/api/payloads",      .method = HTTP_POST,   .handler = h_payloads},
         {.uri = "/api/payloads/load", .method = HTTP_POST,   .handler = h_payloads_load},
         {.uri = "/api/payloads/launch", .method = HTTP_POST, .handler = h_payloads_launch},
-        {.uri = "/api/quick_start",   .method = HTTP_POST,   .handler = h_quick_start},
+        {.uri = "/api/quick",         .method = HTTP_GET,    .handler = h_quick},
+        {.uri = "/api/quick",         .method = HTTP_POST,   .handler = h_quick},
+        {.uri = "/api/quick/start",   .method = HTTP_POST,   .handler = h_quick_start},
         {.uri = "/api/pair",          .method = HTTP_POST,   .handler = h_pair},
         {.uri = "/api/unpair",        .method = HTTP_POST,   .handler = h_unpair},
         {.uri = "/api/connect",       .method = HTTP_POST,   .handler = h_connect},

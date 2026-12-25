@@ -43,7 +43,6 @@ static const field_t FIELDS[] = {
     S(console_mac, V_MAC, false),
     S(ps5_ip, V_IP, false),
     S(start_macro, V_MACRO, false),
-    S(quick_macro, V_MACRO, false),
     N(boot_delay_s, F_U16, 5, 600),
     N(online_delay_s, F_U16, 0, 300),
     N(jb_port, F_U16, 0, 65535),

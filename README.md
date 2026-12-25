@@ -121,7 +121,7 @@ The device can start payloads that are installed in the [Payload Manager](https:
 1. Set the **Console IP address** (*Settings › Turn on*). Turn the console on, jailbreak it and start the Payload Manager.
 2. *Macros › Payloads › Load from PS5*. The list is stored on the device, so payloads can be chosen while the console is off. After that the device refreshes the list on its own while the Payload Manager is running: about 2 minutes after it has appeared, then every 15 minutes. Newly installed payloads are added, uninstalled ones disappear, also from Home Assistant; your settings per payload are kept. *Load from PS5* refreshes at once and also shows payloads again that you removed from the list.
 3. Per payload: **Show button** adds a button to the *Control* page and to Home Assistant, **Update before start** lets the Payload Manager install a newer version before every start. If the update fails, the installed version is started.
-4. **Quick start** (*Control* page): choose a macro once and tick the payloads that are to be started after it. One tap, also on the *Quick start* button in Home Assistant, then runs the macro and starts the payloads one after the other. With *Turn on console first* in the macro this works while the console is off. If the Payload Manager is already running, a macro without its own setting for a jailbroken console is skipped and only the payloads are started.
+4. **Quick starts** (*Control* page): give it a name, choose a macro and tick the payloads that are to be started after it, up to 8 different ones. One tap, also on its button in Home Assistant, then runs the macro and starts the payloads one after the other. With *Turn on console first* in the macro this works while the console is off. If the Payload Manager is already running, a macro without its own setting for a jailbroken console is skipped and only the payloads are started.
 5. For further combinations, use *Copy* on the macro and *+ Payload* in the editor.
 
 **When is it started?** After the last step of the macro the device asks once per second whether the Payload Manager is running, for up to 90 s, and then waits until its autoload has finished (up to 3 minutes). Without an autoload it starts the payload about 10 s after the Payload Manager has appeared. A payload is stored by its catalog id, which stays the same across versions: after an update, also one made on the console, the new version is started.
@@ -139,9 +139,10 @@ Settings › *Home Assistant (MQTT)*: broker URI (`mqtt://host:1883`), user, pas
 | Entity | Purpose |
 |---|---|
 | Button *Run &lt;macro&gt;* | one per macro, added/removed automatically; turn-on macros turn the console on first |
-| Button *Quick start* | the macro and payloads chosen under *Quick start* on the *Control* page |
+| One button per quick start | with the name you gave it; entity ids `button.ps5_remote_quick_start`, `…_quick_start_2` and so on, they stay the same when it is renamed |
+| Select *Payload* and button *Start selected payload* | all payloads in the list, also those without *Show button* |
 | Button *Start &lt;payload&gt;* | one per payload with *Show button*, see [Payloads](#payloads) |
-| Button *Turn on console*, *Disconnect keyboard*, *Key up/down/left/right/enter/back* | control |
+| Button *Turn on console*, *Disconnect keyboard*, *Key up/down/left/right/enter/back/backspace*, *Key PS Home*, *Key PS Control Center* | control |
 | Select *Macro to edit* + Text *Macro steps* | edit a macro's steps (up to 255 characters; longer ones in the web UI) |
 | Number *Macro timing*, *Key press time*, *Key gap*, *Boot delay*, *Delay after console online*, *Boot timeout*, … | tuning |
 | Text *Controller address*, *Console address*, *Console IP* | wake settings |
@@ -153,7 +154,7 @@ Settings › *Home Assistant (MQTT)*: broker URI (`mqtt://host:1883`), user, pas
 
 **HomeKit / Siri:** expose a *Run &lt;macro&gt;* button (or a script that presses it) with Home Assistant's HomeKit Bridge integration.
 
-MQTT topics: `ps5remote/<id>/state`, `…/settings`, `…/macro_steps`, commands on `…/cmd/<wake|run|quick_start|payload|disconnect|pair|reboot|key>` (`run` payload = macro name, `payload` payload = payload id), settings on `…/set/<name>`.
+MQTT topics: `ps5remote/<id>/state`, `…/settings`, `…/macro_steps`, commands on `…/cmd/<wake|run|quick_start|payload|start_payload|disconnect|pair|reboot|key>` (`run` payload = macro name, `quick_start` payload = its number, `payload` payload = payload id), settings on `…/set/<name>`.
 
 ## HTTP API
 
@@ -169,9 +170,11 @@ MQTT topics: `ps5remote/<id>/state`, `…/settings`, `…/macro_steps`, commands
 | GET / POST / DELETE | `/api/macros/<name>` | get / run (turn-on macros turn the console on first) / delete; `?save=1` with body = save |
 | GET | `/api/payloads` | stored payload list |
 | POST | `/api/payloads/load` | read the list from the Payload Manager on the console |
-| POST | `/api/payloads?ref=<id>` | change an entry, or add it: `&show=0/1`, `&update=0/1`, `&quick=0/1`, `&name=…`; `&delete=1` removes it |
+| POST | `/api/payloads?ref=<id>` | change an entry, or add it: `&show=0/1`, `&update=0/1`, `&name=…`; `&delete=1` removes it |
 | POST | `/api/payloads/launch?ref=<id>` | start a payload |
-| POST | `/api/quick_start` | quick start: the macro in the setting `quick_macro`, then the payloads with `quick=1` |
+| GET | `/api/quick` | quick starts |
+| POST | `/api/quick` | add a quick start, form body `name=…&macro=…&payloads=<id>,<id>`; `?id=<n>` changes one, `?id=<n>&delete=1` removes it |
+| POST | `/api/quick/start?id=<n>` | run a quick start |
 | POST | `/api/record/start`, `/api/record/stop?name=<name>` | recording |
 | POST | `/api/pair`, `/api/unpair`, `/api/connect`, `/api/disconnect` | keyboard |
 | POST | `/api/wifi` | `ssid=…&password=…`, restarts |

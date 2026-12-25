@@ -9,11 +9,12 @@ All notable changes to this project. Versions follow [Semantic Versioning](https
 - **Start payloads:** the device can start payloads that are installed in the [Payload Manager](https://github.com/itsPLK/ps5-payload-manager) (0.6.5 or newer) on the console. No payload is stored on the device, and TCP port 9021 does not have to be open.
   - *Macros › Payloads › Load from PS5* reads the list of installed payloads once. After that they can be chosen while the console is off, and the list is refreshed automatically while the Payload Manager is running.
   - *Show button* adds a button to the *Control* page and to Home Assistant.
-  - **Quick start** on the *Control* page and as a button in Home Assistant: one tap runs a macro you choose once and then starts the payloads you have ticked, also while the console is off.
+  - **Quick starts** on the *Control* page and as buttons in Home Assistant: one tap runs a macro and then starts the payloads you have ticked, also while the console is off. Up to 8, each with its own name.
+  - Home Assistant: select *Payload* with every payload in the list and a button *Start selected payload*.
   - *Update before start* lets the Payload Manager install a newer version first. Uploaded payloads and payloads from USB cannot be updated this way.
   - New macro step `payload:<id>` (*+ Payload* in the editor), for example at the end of a jailbreak macro. It waits until the Payload Manager is running and has finished its own autoload.
 - **Copy a macro:** *Copy* opens a new macro with the same steps.
-- **HTTP API:** `/api/payloads`, `/api/payloads/load`, `/api/payloads/launch` and `/api/quick_start`. **MQTT:** `cmd/payload` and `cmd/quick_start`.
+- **HTTP API:** `/api/payloads`, `/api/payloads/load`, `/api/payloads/launch`, `/api/quick` and `/api/quick/start`. **MQTT:** `cmd/payload`, `cmd/start_payload` and `cmd/quick_start`.
 
 ### Changed
 

@@ -488,26 +488,33 @@ label.opt{margin:0 0 12px}
 .payIcon{display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:11px;overflow:hidden;background:var(--shade);color:var(--ink);font-weight:650;font-size:17px;line-height:1}
 .payIcon img{width:100%;height:100%;object-fit:cover;display:block}
 #payBox{margin-top:16px}
-#qs{border:1px solid #37537f;border-radius:16px;background:#18233a;margin-bottom:20px;overflow:hidden}
-#qs .bar{display:flex;align-items:stretch}
-#qs .bar button{background:none;border:0;border-radius:0;color:#e8f0ff}
-#qs .go{flex:1;min-width:0;display:flex;align-items:center;justify-content:flex-start;gap:14px;padding:12px 14px 12px 12px;text-align:left}
-#qs .go .glyph{display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:11px;background:linear-gradient(135deg,#4d7dff,#2f5df0);color:#fff}
-#qs .go .glyph svg{width:20px;height:20px}
-#qs .go b,#qs .go small{display:block;overflow-wrap:anywhere;line-height:1.3}
-#qs .go b{font-weight:630}
-#qs .go small{color:#a9bbdc;font-weight:400;font-size:13px;margin-top:2px}
-#qs .set{flex:none;padding:0 16px;font-size:13px;color:#91b3ff!important}
-#qs .bar button:hover{background:#ffffff0d}
-#qsForm{padding:14px;border-top:1px solid #2c4066}
-#qsForm h3{margin:0 0 8px;font-size:13px;font-weight:600;color:#c9dbff}
-#qsForm select{width:100%;padding:9px 10px;border-radius:9px;border:1px solid #37486b;background:#1b2436;color:#e3eaf7;font-size:16px;margin:0 0 16px}
+#qsList .bar,#qsForm{border:1px solid #37537f;border-radius:15px;background:#18233a;overflow:hidden;margin-bottom:9px}
+#qsList .bar{display:flex;align-items:stretch}
+#qsList .bar button{background:none;border:0;border-radius:0;color:#e8f0ff}
+#qsList .bar button:hover{background:#ffffff0d}
+#qsList .go{flex:1;min-width:0;display:flex;align-items:center;justify-content:flex-start;gap:14px;padding:11px 14px 11px 12px;text-align:left}
+#qsList .glyph{display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:11px;background:linear-gradient(135deg,#4d7dff,#2f5df0);color:#fff}
+#qsList .glyph svg{width:20px;height:20px}
+#qsList b,#qsList small{display:block;overflow-wrap:anywhere;line-height:1.3}
+#qsList b{font-weight:630}
+#qsList small{color:#a9bbdc;font-weight:400;font-size:13px;margin-top:2px}
+#qsList .bar .edit{flex:none;padding:0 16px;font-size:13px;color:#91b3ff}
+#qsForm{padding:14px}
+#qsForm[hidden]{display:none}
+#qsForm label,#qsForm h3{display:block;margin:0 0 7px;font-size:13px;font-weight:600;color:#c9dbff}
+#qsForm>input,#qsForm select{width:100%;padding:9px 10px;border-radius:9px;border:1px solid #37486b;background:#1b2436;color:#e3eaf7;font-size:16px;margin:0 0 15px}
 #qsForm .pays{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-#qsForm .pays label{display:flex;align-items:center;gap:9px;margin:0;padding:8px 10px;min-width:0;border-radius:9px;background:#1e2b45;font-size:14px;color:#e3eaf7;cursor:pointer}
+#qsForm .pays label{display:flex;align-items:center;gap:9px;margin:0;padding:8px 10px;min-width:0;border-radius:9px;background:#1e2b45;font-size:14px;font-weight:400;color:#e3eaf7;cursor:pointer}
 #qsForm .pays label span:last-child{overflow-wrap:anywhere;min-width:0;line-height:1.2}
 #qsForm .pays input{margin:0;flex:none;width:18px;height:18px;accent-color:#4d7dff}
 #qsForm .pays .payIcon{width:26px;height:26px;border-radius:7px;font-size:13px}
-#qsForm p{margin:12px 0 0;font-size:13px;color:#a9bbdc}
+#qsForm p{margin:12px 0 14px;font-size:13px;color:#a9bbdc}
+#qsForm .foot{display:flex;gap:8px}
+#qsForm .foot button:not(.primary){background:#263452;color:#dbe7ff}
+#qsDel{margin-left:auto}
+#qsDel[hidden]{display:none}
+#quick{margin-bottom:0}
+.shortcuts #qsForm+.heading,.shortcuts #qsForm~.heading{margin-top:20px}
 #payloads{margin-top:30px}
 #payloads .intro{color:#a9b5ca;font-size:13px;margin:0 0 14px}
 .payLine .opts{display:flex;gap:16px;margin-top:7px;flex-wrap:wrap}
@@ -560,14 +567,15 @@ label.opt{margin:0 0 12px}
    <button id="wake" onclick="act('/api/wake')"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v10M6.3 5.2a9 9 0 1 0 11.4 0"/></svg> Wake console</button>
   </div>
   <div id="lastErr" class="hint"></div><div class="shortcuts">
-   <div id="qs">
-    <div class="bar"><button class="go" onclick="quickStart()"><span class="glyph"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3 5 13.5h6L10 21l9-11h-6.5L13 3Z"/></svg></span><span><b>Quick start</b><small id="qsText"></small></span></button><button class="set" id="qsSet" aria-expanded="false" aria-controls="qsForm" onclick="quickToggle()">Change</button></div>
-    <div id="qsForm" hidden>
-     <h3>1. Run this macro</h3><select id="qsMacro" aria-label="Macro" onchange="setQuickMacro(this.value)"></select>
-     <h3>2. Then start these payloads</h3><div id="qsPays" class="pays"></div>
-     <p>Leave out payloads that the Payload Manager starts by itself (autoload).</p>
-    </div>
-   </div>
+   <div class="heading"><h2>Quick start</h2><button class="subtle" id="qsAdd" onclick="editQuick(0)">Add</button></div>
+   <div id="qsList"></div>
+   <form id="qsForm" hidden onsubmit="saveQuick();return false">
+    <label for="qsName">Name</label><input id="qsName" maxlength="39" autocomplete="off">
+    <label for="qsMacro">1. Run this macro</label><select id="qsMacro" onchange="quickHint()"></select>
+    <h3>2. Then start these payloads</h3><div id="qsPays" class="pays" onchange="quickHint()"></div>
+    <p>Leave out payloads that the Payload Manager starts by itself (autoload).</p>
+    <div class="foot"><button class="primary">Save</button><button type="button" onclick="closeQuick()">Cancel</button><button type="button" id="qsDel" onclick="removeQuick()">Delete</button></div>
+   </form>
    <div class="heading"><h2>Macros</h2><button class="subtle" onclick="openTab('macros')">Manage <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5 15 12l-5.5 5.5"/></svg></button></div>
    <div id="quick" class="tiles"></div>
    <div id="payBox" hidden>
@@ -716,7 +724,7 @@ label.opt{margin:0 0 12px}
 </section>
 </main><div id="toast" role="status"></div><script>
 const $=s=>document.querySelector(s);
-let payloads=[],quickMacro="",payIcons={},payIconsTime=0;
+let payloads=[],quicks=[],quickId=null,payIcons={},payIconsTime=0;
 try{const c=JSON.parse(localStorage.getItem('payIcons'));if(c){payIcons=c.i;payIconsTime=c.t}}catch(e){}
 let st={},macros={},steps=[],editing=null;
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -808,7 +816,7 @@ function markRunning(){
 function runMacro(n){act("/api/macros/"+n,"x",n)}
 const accents=[['login','#8ebaff','#243759'],['media','#b99bff','#342b53'],['gamepad','#5edec0','#193e3e'],['play','#ffbc82','#482f25']];
 async function loadMacros(){
- try{macros=await api('/api/macros');takePayloads(await api('/api/payloads'));drawPayloads()}catch(e){toast(e.message,1);return}
+ try{macros=await api('/api/macros');takePayloads(await api('/api/payloads'));quicks=(await api('/api/quick')).quick||[];drawPayloads()}catch(e){toast(e.message,1);return}
  const quick=[],rows=[];
  for(const [name,q] of Object.entries(macros).sort()){
   const [g,ink,shade]=accents[({login:0,media:1,games:2})[name]??3]||accents[3];
@@ -1113,7 +1121,7 @@ async function saveMacro(){
   if(source&&source!==name){
    try{await api('/api/macros/'+source+'?delete=1',{method:'POST',body:'x'})}
    catch(e){return toast('Saved '+name+' but could not delete '+source,1)}
-   if(source===quickMacro)await setQuickMacro(name)
+   try{for(const q of quicks.filter(q=>q.macro===source))await postQuick(q.id,{...q,macro:name})}catch(e){toast(e.message,1)}
   }
   toast('Saved');checkPrevious(name)
  }catch(e){toast(e.message,1)}finally{await loadMacros();lockEditor(false)}
@@ -1157,19 +1165,37 @@ function payloadWhenJailbroken(){
  const add=payMissing().map(x=>({...x}));lists.b=(mode()==='alt'?lists.b:[]).concat(add);
  document.querySelector('input[name=jbmode][value=alt]').checked=true;jbMode();render('b');payHint();$('#condition').open=true
 }
-function takePayloads(j){payloads=j.payloads||[];quickMacro=j.quick_macro||''}
-async function setQuickMacro(name){
- try{await api('/api/settings',{method:'POST',body:'quick_macro='+encodeURIComponent(name),headers:{'Content-Type':'application/x-www-form-urlencoded'}});quickMacro=name}catch(e){toast(e.message,1)}
- drawPayloads()
-}
-function quickToggle(open){const f=$('#qsForm');f.hidden=open===undefined?!f.hidden:!open;$('#qsSet').textContent=f.hidden?'Change':'Done';$('#qsSet').setAttribute('aria-expanded',!f.hidden)}
-function quickStart(){const t=quickText();if(!t)return quickToggle(true);quickToggle(false);act('/api/quick_start','x',t)}
-function quickText(){return [quickMacro,...payloads.filter(p=>p.quick).map(p=>p.name)].filter(Boolean).join(' + ')}
+function takePayloads(j){payloads=j.payloads||[]}
+function quickText(q){return [q.macro,...q.payloads.map(payName)].filter(Boolean).join(' + ')}
 function drawQuick(){
- const names=Object.keys(macros).sort();if(quickMacro&&!names.includes(quickMacro))names.push(quickMacro);
- $('#qsText').textContent=quickText()||'Choose a macro and payloads to start with one tap';
- $('#qsMacro').innerHTML='<option value="">No macro</option>'+names.map(n=>`<option value="${esc(n)}" ${n===quickMacro?'selected':''}>${esc(n)}${macros[n]===undefined?' (deleted)':''}</option>`).join('');
- $('#qsPays').innerHTML=payloads.map(p=>`<label><input type="checkbox" ${p.quick?'checked':''} onchange="setPayload('${p.ref}','quick',this)">${payIcon(p.ref)}<span>${esc(p.name)}</span></label>`).join('')||'<span class="note">No payloads yet: Macros › Payloads › Load from PS5.</span>'
+ $('#qsList').innerHTML=quicks.map(q=>`<div class="bar" data-id="${q.id}"><button class="go" onclick="startQuick(${q.id})"><span class="glyph"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3 5 13.5h6L10 21l9-11h-6.5L13 3Z"/></svg></span><span><b>${esc(q.name)}</b>${quickText(q)===q.name?'':`<small>${esc(quickText(q))}</small>`}</span></button><button class="edit" aria-label="Edit ${esc(q.name)}" onclick="editQuick(${q.id})">Edit</button></div>`).join('')||(quickId===null?'<div class="bar"><button class="go" onclick="editQuick(0)"><span><b>Add a quick start</b><small>One tap runs a macro and then starts the payloads you choose</small></span></button></div>':'')
+}
+function startQuick(id){act('/api/quick/start?id='+id,'x',quicks.find(q=>q.id===id).name)}
+/* the form opens below the entry it edits; id 0 = a new one */
+function editQuick(id){
+ const q=quicks.find(x=>x.id===id)||{name:'',macro:'',payloads:[]},names=Object.keys(macros).sort(),f=$('#qsForm');
+ if(q.macro&&!names.includes(q.macro))names.push(q.macro);
+ const all=payloads.concat(q.payloads.filter(r=>!payloads.some(p=>p.ref===r)).map(ref=>({ref,name:payName(ref)+' (not in the list)'})));
+ quickId=id;drawQuick();
+ $('#qsName').value=q.name;$('#qsDel').hidden=!id;
+ $('#qsMacro').innerHTML='<option value="">No macro</option>'+names.map(n=>`<option value="${esc(n)}" ${n===q.macro?'selected':''}>${esc(n)}${macros[n]===undefined?' (deleted)':''}</option>`).join('');
+ $('#qsPays').innerHTML=all.map(p=>`<label><input type="checkbox" value="${esc(p.ref)}" ${q.payloads.includes(p.ref)?'checked':''}>${payIcon(p.ref)}<span>${esc(p.name)}</span></label>`).join('')||'<span class="note">No payloads yet: Macros › Payloads › Load from PS5.</span>';
+ f.hidden=false;quickHint();f.scrollIntoView({block:'nearest',behavior:'smooth'})
+}
+function quickForm(){return {macro:$('#qsMacro').value,payloads:[...document.querySelectorAll('#qsPays input:checked')].map(x=>x.value)}}
+function quickHint(){$('#qsName').placeholder=quickText(quickForm()).slice(0,39)||'For example: Jailbreak + PKG Manager'}
+function closeQuick(){quickId=null;$('#qsForm').hidden=true;drawQuick()}
+async function postQuick(id,q){
+ quicks=(await api('/api/quick'+(id?'?id='+id:''),{method:'POST',body:new URLSearchParams({name:q.name,macro:q.macro,payloads:q.payloads.join(',')}).toString(),headers:{'Content-Type':'application/x-www-form-urlencoded'}})).quick
+}
+async function saveQuick(){
+ const q=quickForm();if(!q.macro&&!q.payloads.length)return toast('Choose a macro or a payload',1);
+ q.name=$('#qsName').value.trim()||quickText(q).slice(0,39);
+ try{await postQuick(quickId,q);closeQuick();toast('Saved: '+q.name)}catch(e){toast(e.message,1)}
+}
+async function removeQuick(){
+ const q=quicks.find(x=>x.id===quickId);if(!q||!confirm('Delete quick start "'+q.name+'"? The macro and the payloads stay.'))return;
+ try{quicks=(await api('/api/quick?delete=1&id='+q.id,{method:'POST',body:'x'})).quick;closeQuick()}catch(e){toast(e.message,1)}
 }
 function drawPayloads(){
  drawQuick();

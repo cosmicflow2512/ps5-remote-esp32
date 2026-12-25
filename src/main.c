@@ -264,46 +264,6 @@ int macro_begin(const char *name, char *run, size_t runlen, char *err, size_t er
     return wake_request(WAKE_THEN_MACRO, name, err, errlen) ? 1 : -1;
 }
 
-/* Marks a macro that waits for the console as a quick start (payloads follow), kept over the
-   restarts that turning the console on needs. */
-#define QUICK_MAGIC 0x51534731u
-static RTC_NOINIT_ATTR uint32_t s_quick;
-
-static void count_payload(const char *ref, const char *name, void *arg) { (*(int *)arg)++; }
-
-int quick_start(char *err, size_t errlen)
-{
-    const char *macro = g_cfg.quick_macro;
-    int payloads = 0;
-    payload_each(PAYLOAD_QUICK, count_payload, &payloads);
-    if (!macro[0]) return quick_enqueue("", "", err, errlen) ? 0 : -1;
-    char *run = malloc(SEQ_MAX_LEN), *seq = macro_load(macro);
-    int r = -1;
-    if (!run) {
-        snprintf(err, errlen, "out of memory");
-    } else if (!seq) {
-        snprintf(err, errlen, "quick start: macro %s does not exist", macro);
-    } else {
-        /* A macro without steps of its own for a jailbroken console would jailbreak it again. */
-        char ifjb[MACRO_NAME_MAX + 1];
-        bool own = (seq_options(seq, ifjb, sizeof(ifjb)) & (OPT_SKIPJB | OPT_IFJB)) || seq_jb_branch(seq, run, SEQ_MAX_LEN);
-        if (payloads && !own && payload_running_manager()) {
-            app_set_info("Payload Manager already running - macro skipped");
-            r = 2;
-        } else {
-            s_quick = QUICK_MAGIC;
-            r = macro_begin(macro, run, SEQ_MAX_LEN, err, errlen);
-        }
-        if (r != 1) s_quick = 0;                /* no restart: queue it now */
-        if (r == 2) run[0] = 0;                 /* already jailbroken, the macro has nothing to do */
-        if (r == 2 && !payloads) r = 0;
-        else if (r == 0 || r == 2) r = quick_enqueue(run, macro, err, errlen) ? 0 : -1;
-    }
-    free(seq);
-    free(run);
-    return r;
-}
-
 static char s_pending_macro[MACRO_NAME_MAX + 1];
 
 /* A macro waiting for the console to boot survives a crash: after a watchdog or
@@ -361,7 +321,7 @@ static void routine_task(void *arg)
         }
         if (!ready) {
             resume_clear();
-            s_quick = 0;
+            quick_pending_clear();
             app_set_activity("Failed: %s - console did not come online", s_pending_macro);
             app_set_error("console did not come online (timeout)");
             app_set_status("idle");
@@ -381,14 +341,13 @@ static void routine_task(void *arg)
     free(seq);
     ESP_LOGI(TAG, "console ready (macro %s)", s_pending_macro);
     static char run[SEQ_MAX_LEN];
-    int payloads = 0;
-    if (s_quick == QUICK_MAGIC && strcmp(s_pending_macro, g_cfg.quick_macro) == 0) payload_each(PAYLOAD_QUICK, count_payload, &payloads);
+    int quick = quick_pending(s_pending_macro);
     resume_clear();
-    s_quick = 0;
+    quick_pending_clear();
     int choice = jb_choice(s_pending_macro, opt, ifjb, run, sizeof(run));
-    if (payloads) {
+    if (quick) {
         if (choice == 2) run[0] = 0;
-        if (!quick_enqueue(run, s_pending_macro, err, sizeof(err))) {
+        if (!quick_enqueue(quick, run, err, sizeof(err))) {
             app_set_error(err);
             app_set_status("idle");
         }
@@ -444,10 +403,11 @@ void app_main(void)
     }
 
     payload_init();
+    quick_init();
     kb_init();
     net_init();
     app_set_status("idle");
 
-    if (!then_macro) s_quick = 0;
+    if (!then_macro) quick_pending_clear();
     if (then_macro) xTaskCreate(routine_task, "routine", 8192, NULL, 4, NULL);
 }
