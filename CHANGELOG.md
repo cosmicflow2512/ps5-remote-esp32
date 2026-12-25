@@ -18,7 +18,15 @@ All notable changes to this project. Versions follow [Semantic Versioning](https
 
 ### Changed
 
+- **Macro editor:** every step has a button to remove it, with *Undo*. Until now it was only visible with *Advanced* on. Moving, inserting and duplicating are available in the opened step without *Advanced*.
+- **Backup & restore** includes the quick starts and the payload list.
+- **README:** the jailbreak example uses a fixed tile made with Home Screen Manager instead of sorting the Media tab with TabShifter.
 - A sequence that only waits or starts payloads no longer connects the keyboard.
+
+### Fixed
+
+- **Macro editor:** a step with an unfinished entry, such as an invalid wait, could not be removed.
+- **Settings:** after restoring a backup the form still showed the old values, and saving it would have undone the restored settings.
 
 ## 1.0.1 - 2026-12-22
 

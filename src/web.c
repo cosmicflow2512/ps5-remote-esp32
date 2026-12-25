@@ -404,7 +404,7 @@ static esp_err_t h_quick(httpd_req_t *req)
 {
     if (req->method == HTTP_POST) {
         char err[96];
-        int id = query_int(req, "id", 0, 0, QUICK_MAX);
+        int id = query_int(req, "id", 0, -1, 9999);        /* no silent limit: that would hit another one */
         bool ok;
         if (query_int(req, "delete", 0, 0, 1)) {
             ok = quick_remove(id, err, sizeof(err));
@@ -437,7 +437,7 @@ static esp_err_t h_quick(httpd_req_t *req)
 static esp_err_t h_quick_start(httpd_req_t *req)
 {
     char err[96];
-    int r = quick_start(query_int(req, "id", 0, 0, QUICK_MAX), err, sizeof(err));
+    int r = quick_start(query_int(req, "id", 0, -1, 9999), err, sizeof(err));
     if (r < 0) return send_error(req, "409 Conflict", err);
     return send_json(req, "200 OK", r ? "{\"ok\":true,\"waking\":true}" : "{\"ok\":true,\"queued\":true}");
 }
@@ -576,6 +576,40 @@ static esp_err_t h_log_clear(httpd_req_t *req)
 
 /* ---------------------------------------------------------- backup/restore */
 
+/* moves the array key out of json (freed) into root */
+static void add_list(cJSON *root, const char *key, char *json)
+{
+    cJSON *o = json ? cJSON_Parse(json) : NULL;
+    cJSON *arr = cJSON_DetachItemFromObjectCaseSensitive(o, key);
+    if (arr) cJSON_AddItemToObject(root, key, arr);
+    cJSON_Delete(o);
+    cJSON_free(json);
+}
+
+/* quick starts of a backup; returns how many were stored */
+static int restore_quick(const cJSON *arr, bool replace, cJSON *skipped)
+{
+    int stored = 0;
+    char err[96], msg[160];
+    if (replace) for (int id = 1; id <= QUICK_MAX; id++) quick_remove(id, err, sizeof(err));
+    const cJSON *o, *r;
+    cJSON_ArrayForEach(o, arr) {
+        const cJSON *name = cJSON_GetObjectItemCaseSensitive(o, "name"), *macro = cJSON_GetObjectItemCaseSensitive(o, "macro");
+        const cJSON *id = cJSON_GetObjectItemCaseSensitive(o, "id");
+        char *refs = calloc(1, SEQ_MAX_LEN);
+        size_t n = 0;
+        cJSON_ArrayForEach(r, cJSON_GetObjectItemCaseSensitive(o, "payloads")) {
+            if (refs && cJSON_IsString(r) && n < SEQ_MAX_LEN) n += (size_t)snprintf(refs + n, SEQ_MAX_LEN - n, "%s%s", n ? "," : "", r->valuestring);
+        }
+        if (!refs || n >= SEQ_MAX_LEN || !cJSON_IsString(name) || !cJSON_IsString(macro)) snprintf(err, sizeof(err), "not valid");
+        else if (quick_restore(cJSON_IsNumber(id) ? id->valueint : 0, name->valuestring, macro->valuestring, refs, err, sizeof(err))) { stored++; free(refs); continue; }
+        free(refs);
+        snprintf(msg, sizeof(msg), "quick start %.39s: %s", cJSON_IsString(name) ? name->valuestring : "", err);
+        cJSON_AddItemToArray(skipped, cJSON_CreateString(msg));
+    }
+    return stored;
+}
+
 /* GET /api/backup?macros=1&settings=1  - passwords (MQTT, web UI) and Wi-Fi are never included */
 static esp_err_t h_backup(httpd_req_t *req)
 {
@@ -611,6 +645,8 @@ static esp_err_t h_backup(httpd_req_t *req)
             char *m = macro_load(n);
             if (m) { cJSON_AddStringToObject(mac, n, m); free(m); }
         }
+        add_list(root, "quick", quick_json());
+        add_list(root, "payloads", payload_list_json());
     }
     char *out = cJSON_Print(root);
     cJSON_Delete(root);
@@ -701,6 +737,9 @@ static esp_err_t h_restore(httpd_req_t *req)
                 }
             }
         }
+        const cJSON *pays = cJSON_GetObjectItemCaseSensitive(root, "payloads"), *quick = cJSON_GetObjectItemCaseSensitive(root, "quick");
+        if (cJSON_IsArray(pays) && !payload_restore(pays, err, sizeof(err))) cJSON_AddItemToArray(skipped, cJSON_CreateString(err));
+        if (cJSON_IsArray(quick)) cJSON_AddNumberToObject(res, "quick_imported", restore_quick(quick, replace, skipped));
         const cJSON *set = cJSON_GetObjectItemCaseSensitive(root, "settings");
         if (cJSON_IsObject(set)) {
             settings_t before = g_cfg;

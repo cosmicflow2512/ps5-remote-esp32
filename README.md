@@ -28,10 +28,22 @@ No button pusher, no servo, no modified controller, no changes to the console ha
 
 ## Example: jailbreak after power on
 
-A macro presses keys blindly, so the console menu has to look the same every time. One way to get there on a jailbroken console with a WebKit autoloader in the Media tab:
+A macro presses keys blindly, so the console menu has to look the same every time. The easiest way there is a fixed tile on the home screen that opens the [WebKit autoloader](https://github.com/itsPLK/ps5-webkit-autoloader). [Home Screen Manager](https://github.com/lazyboy6791/PS5HomeScreenManager) can turn the **PlayStation Plus** tile at the far left into one. Your games stay as they are, and the tile is always in the same place, no matter what was used last.
 
-- Use **TabShifter** to move all other media apps into the Games section. The Media tab then holds only the autoloader, so the macro always lands on it, no matter which app was used last.
-- Record the macro once from the "Press the PS button" screen: select the user, open the Media tab, start the autoloader, wait until it is done.
+Set the tile up once, on the jailbroken console:
+
+1. In the Payload Manager open *Settings › Multiple Payload Sources › Manage Sources* and add `https://raw.githubusercontent.com/lazyboy6791/PS5HomeScreenManager/main/payloads.json`. Then install and start Home Screen Manager.
+2. Open its menu, on the console or in a browser at `http://<console-ip>:9797`.
+3. Under *PS Store, PS+ and Welcome Hub Tiles* choose the PlayStation Plus tile, then *Open any App or Game Installed on Your Console*, pick the autoloader and press *Apply*. *Also use its picture* gives the tile the autoloader's image. If the console has never been signed in to PSN, tick *Show this tile on the home screen* as well.
+
+The tile stays after a restart and also works while the console is not jailbroken. A system update or *Rebuild Database* undoes it; Home Screen Manager puts it back the next time it runs.
+
+> [!WARNING]
+> Home Screen Manager is a separate project and changes the console's own database. Read its README first and back up what you do not want to lose. To go back, choose *Use the original* for the tile, or *Advanced Settings › Undo everything I changed*.
+
+Then the macro:
+
+- Record it once from the "Press the PS button" screen: select the user, go to the far left with **Left** more often than needed (for example `left*10`), press **Enter** on the tile and wait until the autoloader is done.
 - In the macro editor tick **Turn on the console first** and record the jailbreak steps under **2. Steps**.
 - Under **3. If the console is already jailbroken** choose **Run these steps instead** and record what gets you to the home screen after rest mode (it shows "Press the PS button"; the keyboard connection gets past it, then e.g. Enter selects the user).
 - Set *Jailbreak check port* to a port that a payload you load keeps open (for example the port of a payload manager or ELF loader). Check it with `Test-NetConnection <console-ip> -Port <port>` (Windows) or `nc -zv <console-ip> <port>`: open after the jailbreak, closed after a plain restart.
@@ -64,9 +76,9 @@ The controller you spoofed should be off during a wake (it is when the console i
 - **Control:** Turn on console, one button per macro, keys, free sequence
 - **Macros:** list, run and copy macros; manage [payloads](#payloads). The editor has three parts:
   1. *Start* - turn the console on first
-  2. *Steps* - key + wait after each key, move up/down, record with an on-screen D-pad, test, scale all waits ±10 %
+  2. *Steps* - key + wait after each key, record with an on-screen D-pad, test, scale all waits ±10 %. The bin at the end of a step removes it, and *Undo* brings it back. Tap a step to change its key, move it, duplicate it or insert one below; the grip at the left moves it by dragging
   3. *If the console is already jailbroken* - run the steps anyway, do nothing, or run other steps instead (own list, also recordable)
-  - Turn on **Advanced** next to **Steps** to show hold times, wait presets and editing buttons directly under each step. The key picker also accepts custom combinations in this mode. The switch applies to both step lists for this page session. Turning it off preserves existing durations. Use **Short** for a normal press, a preset for 0.5, 1, 1.5 or 2 seconds, or enter a custom duration (1–10000 ms). **Wait after** adds a separate delay after release. Scaling waits leaves the hold unchanged.
+  - Turn on **Advanced** next to **Steps** to show hold times, wait presets and the buttons to move, insert and duplicate under every step. The key picker also accepts custom combinations in this mode. The switch applies to both step lists for this page session. Turning it off preserves existing durations. Use **Short** for a normal press, a preset for 0.5, 1, 1.5 or 2 seconds, or enter a custom duration (1–10000 ms). **Wait after** adds a separate delay after release. Scaling waits leaves the hold unchanged.
   - Choose **PS · Home** for the home screen or **PS · Control Center** for Control Center. Both work with one click in Control, the step picker and the recorder. They send `hold:pause:1500` and `pause` respectively. Both are available with Advanced off. **Wait after** controls only the extra delay. Existing `home` steps remain keyboard Home (Pos1).
 - **Settings:** wake, turn on (console IP, delays), keyboard timing, MQTT, device
 - **Device:** keyboard pairing and *Reset Bluetooth pairing*, Wi-Fi, firmware update, restart, **backup & restore**, **factory reset**
@@ -80,8 +92,8 @@ Holding the **BOOT** button for 5 s forgets Wi-Fi and opens the setup access poi
 
 ## Backup, sharing and restore
 
-- **Backup:** *Device › Backup & restore* downloads a JSON file with all macros and/or settings. Passwords (MQTT, web UI) and Wi-Fi credentials are never part of it.
-- **Restore:** upload the file; either add/overwrite macros with the same name, or replace all macros.
+- **Backup:** *Device › Backup & restore* downloads a JSON file with all macros, the quick starts and the payload list, and/or the settings. Passwords (MQTT, web UI) and Wi-Fi credentials are never part of it.
+- **Restore:** upload the file; either add/overwrite macros and quick starts with the same name, or replace all of them. Payloads in the file are added to the payload list in both cases. Files from older versions still work.
 - **Share one macro:** *Macros › Share* downloads a single macro (and copies it to the clipboard); *Import macro* loads such a file, also from another device.
 - **Previous version:** every save and delete keeps the version before it. *Previous version* in the editor loads it; deleted macros are listed under the macro list and can be restored with one click.
 - **Factory reset:** deletes settings, macros, previous versions and Bluetooth pairings (optionally keeps Wi-Fi) and restarts.

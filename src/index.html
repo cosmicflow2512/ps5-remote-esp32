@@ -82,9 +82,9 @@ button.b:active{transform:scale(.96)}button.b.sent{outline:2px solid var(--acc);
 #editor .unit{display:flex;padding:3px;border-radius:9px;background:#10131a;gap:2px}
 #editor .unit button{min-width:38px;min-height:30px;padding:4px 8px;background:transparent;color:var(--sub)}
 #editor .unit [aria-pressed=true]{color:white;background:#354460}
-#editor .track{--timing:180px;display:grid;grid-template-columns:52px minmax(0,1fr) var(--timing);column-gap:12px;align-items:center;padding:9px 10px}
+#editor .track{--timing:180px;--bin:34px;display:grid;grid-template-columns:52px minmax(0,1fr) var(--timing) var(--bin);column-gap:12px;align-items:center;padding:9px 10px}
 #editor .columns{font-size:12px;color:var(--sub);padding-top:17px;padding-bottom:7px}
-#editor .columns span:last-child{text-align:center}
+#editor .columns .waitHeading{text-align:center}
 #editor .step{margin-bottom:6px;border:1px solid var(--edge);background:#1d232e;border-radius:11px;scroll-margin:115px 0 15px}
 #editor .step.active{border-color:#527dd3;background:#1e293e}
 #editor .step.target{box-shadow:0 -3px var(--blue)}
@@ -107,7 +107,10 @@ button.b:active{transform:scale(.96)}button.b.sent{outline:2px solid var(--acc);
 #editor .tools{margin:0 9px;padding:4px 0 7px;gap:5px}
 #editor .step .track+.tools{border-top:1px solid #ffffff12;padding-top:8px}
 #editor .step .track:has(+.tools){background:#ffffff03;border-radius:11px 11px 0 0}
-#editor .step .ops button{background:#242d3e}
+#editor .track .remove{padding:0;height:40px;min-width:0;color:#aebbd2}
+#editor .track .remove:hover,#editor .track .remove:focus-visible{color:#ff9ba2}
+#toast button{pointer-events:auto;border:1px solid #3d5178;border-radius:8px;margin-left:12px;padding:6px 12px;min-height:34px;background:#2b3a54;color:#cfe0ff}
+#editor .step .ops button{background:#242d3e;color:#cdd8ec}
 #editor .step .ops button:disabled{opacity:.35}
 #editor .tools button{background:#2b3a54;min-height:32px;padding:6px 9px;font-size:12px}
 #editor .tools button.chosen{color:#bbd4ff;box-shadow:inset 0 0 0 1px #709cf3}
@@ -155,11 +158,11 @@ button.b:active{transform:scale(.96)}button.b.sent{outline:2px solid var(--acc);
  #editor .top .primary{padding:8px 12px}
  #editor h2{font-size:17px}
  #editor .sheet,#editor .sub,#editor .aux{padding:12px 10px}
- #editor .track{--timing:137px;grid-template-columns:29px minmax(0,1fr) var(--timing);column-gap:5px;padding:7px 5px}
+ #editor .track{--timing:122px;--bin:30px;grid-template-columns:29px minmax(0,1fr) var(--timing) var(--bin);column-gap:5px;padding:7px 5px}
  #editor .grip{font-size:11px;gap:1px}
  #editor .grip svg{width:12px}
  #editor button.pick{gap:4px;padding:5px 6px;font-size:13px}
- #editor .time button{flex-basis:32px}
+ #editor .time button{flex-basis:30px}
  #editor .time input{font-size:16px;letter-spacing:-.6px}
  #editor .time span{display:none}
  #editor .pick.held span{display:block;line-height:1.16}
@@ -184,7 +187,7 @@ button.b:active{transform:scale(.96)}button.b.sent{outline:2px solid var(--acc);
  #editor .columns{padding-top:12px}
 }
 @media(max-width:365px){
- #editor .track{--timing:121px;column-gap:3px;grid-template-columns:19px minmax(0,1fr) var(--timing)}
+ #editor .track{--timing:110px;--bin:28px;column-gap:3px;grid-template-columns:19px minmax(0,1fr) var(--timing) var(--bin)}
  #editor .grip svg,#editor .pick svg:last-child{display:none}
  #editor .time button{flex-basis:28px}
  #editor .psChoices button{font-size:12px}
@@ -677,11 +680,11 @@ label.opt{margin:0 0 12px}
   <summary><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg> Backup &amp; restore <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg></summary>
   <div class="inside">
    <p>A backup is a JSON file with your macros and/or settings. Passwords (MQTT, web UI) and Wi-Fi are never included.</p>
-   <div class="actions"><label><input id="bkMacros" type="checkbox" checked> Macros</label><label><input id="bkSettings" type="checkbox" checked> Settings</label></div>
+   <div class="actions"><label><input id="bkMacros" type="checkbox" checked> Macros, quick starts and payload list</label><label><input id="bkSettings" type="checkbox" checked> Settings</label></div>
    <button class="primary" onclick="backup()"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg> Download backup</button>
    <div class="split"><label for="rsFile">Restore from a backup or macro</label><input type="file" id="rsFile" accept=".json,application/json"></div>
-   <label class="opt"><input type="radio" name="rsMode" value="merge" checked> Add and overwrite macros with the same name</label>
-   <label class="opt"><input type="radio" name="rsMode" value="replace"> Replace all macros (macros not in the file are deleted)</label>
+   <label class="opt"><input type="radio" name="rsMode" value="merge" checked> Add, and overwrite what has the same name</label>
+   <label class="opt"><input type="radio" name="rsMode" value="replace"> Replace all (macros and quick starts not in the file are deleted)</label>
    <button onclick="restore()"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4"/></svg> Restore</button><div class="hint" id="rsResult" role="status"></div>
   </div>
  </details>
@@ -728,7 +731,9 @@ let payloads=[],quicks=[],quickId=null,payIcons={},payIconsTime=0;
 try{const c=JSON.parse(localStorage.getItem('payIcons'));if(c){payIcons=c.i;payIconsTime=c.t}}catch(e){}
 let st={},macros={},steps=[],editing=null;
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function toast(t,bad){const e=$('#toast');e.textContent=t;e.style.borderColor=bad?'var(--bad)':'var(--line)';e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',3500)}
+function toast(t,bad,undo){const e=$('#toast');e.textContent=t;
+ if(undo){const b=document.createElement('button');b.type='button';b.textContent='Undo';b.onclick=()=>{e.style.display='none';undo()};e.append(b)}
+ e.style.borderColor=bad?'var(--bad)':'var(--line)';e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',undo?7000:3500)}
 async function api(u,opt){const r=await fetch(u,opt);let j={};try{j=await r.json()}catch(e){}if(!r.ok||j.ok===false)throw new Error(j.error||r.statusText);return j}
 let lastAction=0,expectRestart=0,restartNote='';
 function restarting(note){expectRestart=Date.now();restartNote=note}
@@ -894,7 +899,7 @@ function setupSheet(l,id,title){
  <label class="toggle"><input class="advancedSteps" type="checkbox" onchange="setAdvancedSteps(this)" role="switch">Advanced</label>
  <div class="unit" aria-label="Time unit"><button data-unit="s" onclick="setUnit('s')">s</button><button data-unit="ms" onclick="setUnit('ms')">ms</button></div></div>
  <div class="sum" id="sum${l}"></div>
- <div class="track columns"><span></span><span>Action</span><span class="waitHeading"></span></div>
+ <div class="track columns"><span></span><span>Action</span><span class="waitHeading"></span><span></span></div>
  <div id="list${l.toUpperCase()}"></div>
  <div class="flex foot"><button class="add" onclick="addStep('${l}')">${icon('plus')}Step</button>
  <button class="add" onclick="togglePayAdd('${l}')">${icon('plus')}Payload</button>
@@ -997,10 +1002,14 @@ function picker(l,i){
  ${advancedSteps?`<form class="flex" onsubmit="event.preventDefault();choose('${l}',${i},this.elements.custom.value.trim())">
  <input name="custom" oninput="this.toggleAttribute('data-edited',this.value!==this.defaultValue)" onkeydown="if(event.key==='Escape'){this.value=this.defaultValue;this.removeAttribute('data-edited')}" aria-label="Custom action" placeholder="Custom, e.g. right*3" value="${esc(k)}" required><button class="primary">Apply</button></form>`:''}</div>`;
 }
+function stepOps(l,i){
+ const arg="'"+l+"',"+i;
+ return `<div class="ops">${btn('Move up','mv('+arg+',-1)','up','flat',i===0)}${btn('Move down','mv('+arg+',1)','down','flat',i===lists[l].length-1)}${btn('Insert below','addStep('+arg+'+1)','plus')}${btn('Duplicate','duplicate('+arg+')','copy')}</div>`
+}
 function stepTools(l,i){
  const arg="'"+l+"',"+i,step=lists[l][i];
  return `${holdTools(keyPress(step.key),arg)}<div class="tools flex"><span class="note">Wait after</span>${[0,500,1000,2000,5000].map(t=>`<button data-ms="${t}" class="${step.wait===t?'chosen':''}" onclick="putWait(${arg},${t})">${duration(t)} s</button>`).join('')}
- <div class="ops">${btn('Move up','mv('+arg+',-1)','up','flat',i===0)}${btn('Move down','mv('+arg+',1)','down','flat',i===lists[l].length-1)}${btn('Insert below','addStep('+arg+'+1)','plus')}${btn('Duplicate','duplicate('+arg+')','copy')}${btn('Remove step','removeStep('+arg+')','trash','flat danger')}</div></div>`
+ ${stepOps(l,i)}</div>`
 }
 function render(l){
  const a=lists[l],box=$('#list'+l.toUpperCase());
@@ -1013,9 +1022,10 @@ function render(l){
  <div class="time"><button aria-label="Subtract 100 ms" onclick="putWait(${arg},lists.${l}[${i}].wait-100)">−</button>
  <input class="timeVal" inputmode="decimal" aria-label="Wait after step ${i+1} (${unit})" value="${unit==='s'?duration(s.wait):s.wait}" onfocus="this.select()" oninput="waitField(this,${arg})" onblur="if(this.value.trim()==='')putWait(${arg},0)" onkeydown="if(event.key==='Enter')this.blur()">
  <span>${unit}</span><button aria-label="Add 100 ms" onclick="putWait(${arg},lists.${l}[${i}].wait+100)">+</button></div>
+ ${btn('Remove step '+(i+1),'removeStep('+arg+')','trash','flat remove')}
  </div>
  ${selected?picker(l,i):''}
- ${advancedSteps?stepTools(l,i):''}</div>`
+ ${advancedSteps?stepTools(l,i):selected?'<div class="tools flex">'+stepOps(l,i)+'</div>':''}</div>`
  }).join(''):'<p class="note">Add a step or record keys to begin.</p>';
  summary(l);syncText();payHint();
 }
@@ -1045,7 +1055,15 @@ function showStep(l,i){
  render(l);$('#step-'+l+i).scrollIntoView({block:'nearest'});
 }
 function duplicate(l,i){if(!validFields())return;lists[l].splice(i+1,0,{...lists[l][i]});showStep(l,i+1)}
-function removeStep(l,i){if(!validFields())return;lists[l].splice(i,1);if(active?.l===l)active=null;render(l)}
+function removeStep(l,i){
+ const row=$('#step-'+l+i),a=lists[l];
+ /* an unfinished entry in the step itself does not matter any more */
+ if([...document.querySelectorAll('#editor [aria-invalid=true],#editor [data-edited]')].some(e=>!row.contains(e))&&!validFields())return;
+ const [step]=a.splice(i,1);
+ if(active?.l===l)active=active.i===i?null:{l,i:active.i-(active.i>i)};
+ render(l);
+ toast('Step '+(i+1)+' removed',0,()=>{if(lists[l]!==a||recTarget||working||!validFields())return;a.splice(Math.min(i,a.length),0,step);showStep(l,Math.min(i,a.length-1))})
+}
 function addStep(l,i=lists[l].length){if(!validFields())return;lists[l].splice(i,0,{key:'',wait:0});if(active?.l===l)active=null;panel(l,i)}
 function scaleWaits(l,f){if(!validFields())return;lists[l].forEach(s=>s.wait=Math.min(12000000,Math.round(s.wait*f)));render(l)}
 function startDrag(e,l,i){
@@ -1268,11 +1286,11 @@ async function backup(){const m=$('#bkMacros').checked,s=$('#bkSettings').checke
  try{const r=await fetch('/api/backup?macros='+(m?1:0)+'&settings='+(s?1:0));if(!r.ok)throw new Error('backup failed');
   const d=new Date().toISOString().slice(0,10);download('ps5-remote-backup-'+d+'.json',await r.text());toast('Backup downloaded')}catch(e){toast(e.message,1)}}
 async function restore(){const f=$('#rsFile').files[0];if(!f)return toast('Choose a backup file',1);const mode=document.querySelector('input[name=rsMode]:checked').value;
- if(mode=='replace'&&!confirm('Macros that are not in the file will be deleted. Continue?'))return;
+ if(mode=='replace'&&!confirm('Macros and quick starts that are not in the file will be deleted. Continue?'))return;
  try{const r=await api('/api/restore?mode='+mode,{method:'POST',body:await f.text()});
-  const parts=[r.macros_imported.length+' macros imported',r.settings_applied+' settings applied'];
+  const parts=[r.macros_imported.length+' macros imported',...(r.quick_imported?[r.quick_imported+' quick starts imported']:[]),r.settings_applied+' settings applied'];
   if(r.macros_skipped.length)parts.push('skipped: '+r.macros_skipped.join('; '));if(r.settings_errors.length)parts.push('setting errors: '+r.settings_errors.join('; '));
-  $('#rsResult').textContent=parts.join(' · ');toast('Restored');loadMacros()}catch(e){toast(e.message,1)}}
+  $('#rsResult').textContent=parts.join(' · ');toast('Restored');loadMacros();if(r.settings_applied)loadSettings()}catch(e){toast(e.message,1)}}
 async function factoryReset(){if(prompt('Type RESET to delete all settings, macros and pairings')!=='RESET')return;
  try{await api('/api/factory-reset',{method:'POST',body:'confirm=RESET&keep_wifi='+($('#frWifi').checked?1:0)});restarting('Device restarting after the reset…');
   toast($('#frWifi').checked?'Reset - restarting':'Reset - join the PS5-Remote-XXXX Wi-Fi to set it up again')}catch(e){toast(e.message,1)}}

@@ -135,29 +135,32 @@ static bool list_add(list_t *l, const char *ref, const char *slot, const char *n
     return true;
 }
 
-static void list_load(list_t *l)
+/* false if it could not be read completely: then it must not be written back */
+static bool list_load(list_t *l)
 {
     l->v = NULL;
     l->n = 0;
     nvs_handle_t h;
-    if (nvs_open(NVS_NS, NVS_READONLY, &h) != ESP_OK) return;
+    esp_err_t e = nvs_open(NVS_NS, NVS_READONLY, &h);
+    if (e != ESP_OK) return e == ESP_ERR_NVS_NOT_FOUND;
     size_t len = 0;
     char *buf = NULL;
-    if (nvs_get_blob(h, NVS_KEY, NULL, &len) == ESP_OK && len > 0 && len <= LIST_MAX_BYTES && (buf = malloc(len + 1))) {
-        if (nvs_get_blob(h, NVS_KEY, buf, &len) != ESP_OK) len = 0;
-        buf[len] = 0;
-    }
+    e = nvs_get_blob(h, NVS_KEY, NULL, &len);
+    if (e == ESP_OK) e = (buf = malloc(len + 1)) ? nvs_get_blob(h, NVS_KEY, buf, &len) : ESP_ERR_NO_MEM;
     nvs_close(h);
-    if (!buf) return;
+    if (e != ESP_OK) { free(buf); return e == ESP_ERR_NVS_NOT_FOUND; }
+    buf[len] = 0;
+    bool ok = true;
     char *save = NULL;
     for (char *line = strtok_r(buf, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
         char *name = strchr(line, '\t'), *flags = name ? strchr(name + 1, '\t') : NULL;
         if (!flags) continue;
         *name++ = 0;
         *flags++ = 0;
-        if (payload_ref_valid(line)) list_add(l, line, NULL, name, (unsigned)strtoul(flags, NULL, 10));
+        if (payload_ref_valid(line) && !list_add(l, line, NULL, name, (unsigned)strtoul(flags, NULL, 10))) ok = false;
     }
     free(buf);
+    return ok;
 }
 
 /* is this what is stored already? */
@@ -215,6 +218,7 @@ char *payload_list_json(void)
         cJSON_AddStringToObject(o, "name", l.v[i].name);
         cJSON_AddBoolToObject(o, "show", l.v[i].flags & PAYLOAD_SHOW);
         cJSON_AddBoolToObject(o, "update", l.v[i].flags & PAYLOAD_UPDATE);
+        if (l.v[i].flags & PAYLOAD_MANUAL) cJSON_AddTrueToObject(o, "manual");
         cJSON_AddItemToArray(arr, o);
     }
     list_free(&l);
@@ -248,13 +252,12 @@ bool payload_set(const char *ref, const char *name, int show, int update, char *
     if (!payload_ref_valid(ref)) { snprintf(err, errlen, "payload id: a-z 0-9 . _ - (max %d characters)", PAYLOAD_REF_MAX); return false; }
     list_t l;
     lock();
-    list_load(&l);
+    bool loaded = list_load(&l), added = false;
     item_t *it = list_find(&l, ref);
-    bool added = false;
     if (!it && (added = list_add(&l, ref, NULL, name && name[0] ? name : ref, PAYLOAD_MANUAL))) it = &l.v[l.n - 1];
     size_t dropped = 0;
     bool ok = false;
-    if (it) {
+    if (it && loaded) {
         it->flags &= ~PAYLOAD_HIDDEN;
         if (show >= 0) it->flags = (it->flags & ~PAYLOAD_SHOW) | (show ? PAYLOAD_SHOW : 0);
         if (update >= 0) it->flags = (it->flags & ~PAYLOAD_UPDATE) | (update ? PAYLOAD_UPDATE : 0);
@@ -271,8 +274,7 @@ bool payload_remove(const char *ref, char *err, size_t errlen)
 {
     list_t l, keep = {0};
     lock();
-    list_load(&l);
-    bool found = list_find(&l, ref) != NULL, ok = found;
+    bool loaded = list_load(&l), found = list_find(&l, ref) != NULL, ok = found && loaded;
     for (size_t i = 0; ok && i < l.n; i++) {
         bool gone = strcmp(l.v[i].ref, ref) == 0;
         if (gone && (l.v[i].flags & PAYLOAD_MANUAL)) continue;
@@ -283,7 +285,36 @@ bool payload_remove(const char *ref, char *err, size_t errlen)
     unlock();
     list_free(&l);
     list_free(&keep);
-    if (!ok) snprintf(err, errlen, found ? "could not save the payload list" : "unknown payload");
+    if (!ok) snprintf(err, errlen, found || !loaded ? "could not save the payload list" : "unknown payload");
+    return ok;
+}
+
+/* Adds the entries of a backup to the list, in one write. */
+bool payload_restore(const cJSON *arr, char *err, size_t errlen)
+{
+    list_t l;
+    lock();
+    bool ok = list_load(&l);
+    const cJSON *o;
+    cJSON_ArrayForEach(o, arr) {
+        const cJSON *ref = cJSON_GetObjectItemCaseSensitive(o, "ref"), *name = cJSON_GetObjectItemCaseSensitive(o, "name");
+        if (!ok || !cJSON_IsString(ref) || !payload_ref_valid(ref->valuestring)) continue;
+        item_t *it = list_find(&l, ref->valuestring);
+        if (!it) {
+            ok = list_add(&l, ref->valuestring, NULL, cJSON_IsString(name) ? name->valuestring : ref->valuestring,
+                          cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(o, "manual")) ? PAYLOAD_MANUAL : 0);
+            if (!ok) break;
+            it = &l.v[l.n - 1];
+        }
+        it->flags = (it->flags & PAYLOAD_MANUAL) | (cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(o, "show")) ? PAYLOAD_SHOW : 0) |
+                    (cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(o, "update")) ? PAYLOAD_UPDATE : 0);
+    }
+    size_t dropped = 0;
+    ok = ok && (!l.n || list_save(&l, &dropped));
+    unlock();
+    list_free(&l);
+    if (!ok) snprintf(err, errlen, "payload list: could not save (storage full?)");
+    else if (dropped) { snprintf(err, errlen, "payload list: full, %u left out", (unsigned)dropped); ok = false; }
     return ok;
 }
 
@@ -512,7 +543,7 @@ int payload_fetch(bool automatic, char *err, size_t errlen)
         free(twice);
         list_t old;
         lock();
-        list_load(&old);
+        bool loaded = list_load(&old);
         for (size_t i = 0; i < found.n; i++) {
             const item_t *o = list_find(&old, found.v[i].ref);
             /* loading by hand shows removed payloads again */
@@ -524,7 +555,7 @@ int payload_fetch(bool automatic, char *err, size_t errlen)
         }
         list_free(&old);
         size_t dropped = 0;
-        if (list_save(&found, &dropped)) {
+        if (loaded && list_save(&found, &dropped)) {
             result = (int)(found.n - dropped);
             ESP_LOGI(TAG, "%d payloads loaded from the console%s", result, dropped ? " (list full, rest left out)" : "");
         } else {

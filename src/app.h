@@ -152,6 +152,8 @@ void payload_each(unsigned flag, void (*cb)(const char *ref, const char *name, v
 char *name_clean(const char *src);               /* copy without control characters, quotes and backslashes, max 39 bytes */
 /* change (or add) a list entry; show/update: 0, 1 or -1 = leave as it is */
 bool payload_set(const char *ref, const char *name, int show, int update, char *err, size_t errlen);
+struct cJSON;
+bool payload_restore(const struct cJSON *arr, char *err, size_t errlen);   /* "payloads" of a backup */
 bool payload_remove(const char *ref, char *err, size_t errlen);
 bool payload_running_manager(void);              /* does the Payload Manager answer? */
 bool payload_start(const char *ref, char *err, size_t errlen);   /* queue one payload */
@@ -168,6 +170,7 @@ char *quick_json(void);                          /* caller frees with cJSON_free
 bool quick_name(int id, char *name, size_t len);         /* false if there is no such quick start */
 /* id 0 = add one; refs = payload ids, comma separated */
 bool quick_set(int id, const char *name, const char *macro, const char *refs, char *err, size_t errlen);
+bool quick_restore(int id, const char *name, const char *macro, const char *refs, char *err, size_t errlen);   /* from a backup */
 bool quick_remove(int id, char *err, size_t errlen);
 /* 1 = the console is being turned on first, 0 = queued, -1 = error */
 int  quick_start(int id, char *err, size_t errlen);

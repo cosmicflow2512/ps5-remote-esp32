@@ -34,16 +34,20 @@ static SemaphoreHandle_t s_lock;
 
 void quick_init(void) { s_lock = xSemaphoreCreateMutex(); }
 
-static void load(quicks_t *q)
+/* false if it could not be read: then it must not be written back */
+static bool load(quicks_t *q)
 {
     q->n = 0;
     q->buf = calloc(1, MAX_BYTES + 1);
+    if (!q->buf) return false;
     nvs_handle_t h;
-    if (!q->buf || nvs_open(NVS_NS, NVS_READONLY, &h) != ESP_OK) return;
+    esp_err_t e = nvs_open(NVS_NS, NVS_READONLY, &h);
+    if (e != ESP_OK) return e == ESP_ERR_NVS_NOT_FOUND;
     size_t len = MAX_BYTES;
-    if (nvs_get_blob(h, NVS_KEY, q->buf, &len) != ESP_OK) len = 0;
-    q->buf[len] = 0;
+    e = nvs_get_blob(h, NVS_KEY, q->buf, &len);
     nvs_close(h);
+    if (e != ESP_OK) { q->buf[0] = 0; return e == ESP_ERR_NVS_NOT_FOUND; }
+    q->buf[len] = 0;
     char *save = NULL;
     for (char *line = strtok_r(q->buf, "\n", &save); line && q->n < QUICK_MAX; line = strtok_r(NULL, "\n", &save)) {
         char *name = strchr(line, '\t'), *macro = name ? strchr(name + 1, '\t') : NULL, *refs = macro ? strchr(macro + 1, '\t') : NULL;
@@ -53,6 +57,7 @@ static void load(quicks_t *q)
         *refs++ = 0;
         q->v[q->n++] = (quick_t){.id = atoi(line), .name = name, .macro = macro, .refs = refs};
     }
+    return true;
 }
 
 static quick_t *find(quicks_t *q, int id)
@@ -117,7 +122,8 @@ bool quick_name(int id, char *name, size_t len)
     return it != NULL;
 }
 
-bool quick_set(int id, const char *name, const char *macro, const char *refs, char *err, size_t errlen)
+/* restore: overwrite the one with the same name, else add it with this number if that is free */
+static bool store(int id, bool restore, const char *name, const char *macro, const char *refs, char *err, size_t errlen)
 {
     if (macro[0] && !macro_name_valid(macro)) { snprintf(err, errlen, "unknown macro"); return false; }
     if (!macro[0] && !refs[0]) { snprintf(err, errlen, "choose a macro or a payload"); return false; }
@@ -138,16 +144,22 @@ bool quick_set(int id, const char *name, const char *macro, const char *refs, ch
 
     xSemaphoreTake(s_lock, portMAX_DELAY);
     quicks_t q;
-    load(&q);
-    quick_t *it = id ? find(&q, id) : NULL;
-    bool ok = false;
-    if (id && !it) {
+    bool ok = false, loaded = load(&q);
+    quick_t *it = id && !restore ? find(&q, id) : NULL;
+    if (restore) {
+        for (int i = 0; i < q.n && !it; i++) if (strcmp(q.v[i].name, clean) == 0) it = &q.v[i];
+        if (it) id = it->id;
+        else if (id < 1 || id > QUICK_MAX || find(&q, id)) id = 0;
+    }
+    if (!loaded) {
+        snprintf(err, errlen, "could not read the quick starts");
+    } else if (id && !it && !restore) {
         snprintf(err, errlen, "this quick start no longer exists");
     } else if (!it && q.n >= QUICK_MAX) {
         snprintf(err, errlen, "at most %d quick starts", QUICK_MAX);
     } else {
         if (!it) {
-            for (id = 1; find(&q, id); id++) { }        /* lowest free number */
+            if (!id) for (id = 1; find(&q, id); id++) { }       /* lowest free number */
             it = &q.v[q.n++];
         }
         *it = (quick_t){.id = id, .name = clean, .macro = (char *)macro, .refs = (char *)refs};
@@ -159,18 +171,30 @@ bool quick_set(int id, const char *name, const char *macro, const char *refs, ch
     return ok;
 }
 
+bool quick_set(int id, const char *name, const char *macro, const char *refs, char *err, size_t errlen)
+{
+    return store(id, false, name, macro, refs, err, errlen);
+}
+
+bool quick_restore(int id, const char *name, const char *macro, const char *refs, char *err, size_t errlen)
+{
+    return store(id, true, name, macro, refs, err, errlen);
+}
+
 bool quick_remove(int id, char *err, size_t errlen)
 {
     xSemaphoreTake(s_lock, portMAX_DELAY);
     quicks_t q;
-    load(&q);
-    quick_t *it = find(&q, id);
-    bool ok = it != NULL;
-    if (it) {
+    bool ok = load(&q);
+    quick_t *it = ok ? find(&q, id) : NULL;
+    if (!ok) {
+        snprintf(err, errlen, "could not read the quick starts");
+    } else if (it) {
         memmove(it, it + 1, (size_t)(&q.v[q.n] - (it + 1)) * sizeof(*it));
         q.n--;
         ok = save(&q, err, errlen);
     } else {
+        ok = false;
         snprintf(err, errlen, "this quick start no longer exists");
     }
     free(q.buf);
