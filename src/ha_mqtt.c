@@ -6,7 +6,8 @@
  *   <base>/state             status JSON (same as GET /api/status)
  *   <base>/settings          settings JSON (same as GET /api/settings)
  *   <base>/macro_steps       steps of the selected macro (plain text)
- *   <base>/cmd/<action>      wake, run (payload = macro), start, run_macro, disconnect, pair, reboot, key (payload = key)
+ *   <base>/cmd/<action>      wake, run (payload = macro), start, run_macro, disconnect, pair, reboot, key (payload = key),
+ *                            payload (payload = id of a payload in the Payload Manager)
  *   <base>/set/<name>        settings, selected_macro, macro_steps
  */
 #include <string.h>
@@ -35,6 +36,7 @@ static volatile bool s_connected;
 static char s_node[24];        /* ps5remote_xxxxxx */
 static char s_base[40];        /* ps5remote/xxxxxx */
 static char s_macros_published[512];
+static char *s_payloads_published;      /* object ids, comma separated */
 static char s_uri[96], s_user[48], s_pass[64], s_will[64];
 
 bool ha_mqtt_connected(void) { return s_connected; }
@@ -76,7 +78,7 @@ static int dev_block(char *b, size_t n)
 /* extra: additional JSON members without leading comma */
 static void disc(const char *component, const char *obj, const char *name, const char *extra)
 {
-    char topic[128];
+    char topic[224];
     snprintf(topic, sizeof(topic), "%s/%s/%s/%s/config", g_cfg.mqtt_prefix, component, s_node, obj);
     int o = snprintf(s_buf, BUF_LEN, "{\"name\":\"%s\",\"unique_id\":\"%s_%s\",", name, s_node, obj);
     o += dev_block(s_buf + o, BUF_LEN - o);
@@ -87,7 +89,7 @@ static void disc(const char *component, const char *obj, const char *name, const
 
 static void disc_button(const char *obj, const char *name, const char *icon, const char *cmd, const char *payload, const char *cat)
 {
-    char x[384];
+    char x[448];
     snprintf(x, sizeof(x), "\"command_topic\":\"%s/cmd/%s\",\"payload_press\":\"%s\",\"icon\":\"%s\"%s%s%s",
              s_base, cmd, payload, icon, cat ? ",\"entity_category\":\"" : "", cat ? cat : "", cat ? "\"" : "");
     disc("button", obj, name, x);
@@ -133,7 +135,7 @@ static int options_json(char *out, size_t n, const char *names)
 
 static void disc_remove(const char *component, const char *obj)
 {
-    char topic[128];
+    char topic[224];
     snprintf(topic, sizeof(topic), "%s/%s/%s/%s/config", g_cfg.mqtt_prefix, component, s_node, obj);
     pub(topic, "", true);
 }
@@ -183,6 +185,34 @@ static void disc_macros(void)
     strlcpy(s_macros_published, names, sizeof(s_macros_published));
 }
 
+/* one button per payload that is switched on in the payload list ("Start <name>") */
+static void payload_button(const char *ref, const char *name, void *arg)
+{
+    char **ids = arg;
+    char obj[PAYLOAD_REF_MAX + 9], label[56];
+    snprintf(obj, sizeof(obj), "payload_%s", ref);
+    for (char *p = obj; *p; p++) if (strchr("./@", *p)) *p = '_';
+    snprintf(label, sizeof(label), "Start %s", name);
+    disc_button(obj, label, "mdi:rocket-launch-outline", "payload", ref, NULL);
+    size_t have = *ids ? strlen(*ids) : 0;
+    char *n = realloc(*ids, have + strlen(obj) + 2);
+    if (!n) return;
+    sprintf(n + have, "%s%s", have ? "," : "", obj);
+    *ids = n;
+}
+
+static void disc_payloads(void)
+{
+    char *ids = NULL, *save = NULL;
+    payload_each_shown(payload_button, &ids);
+    /* switched off or removed since the last publish */
+    for (char *o = s_payloads_published ? strtok_r(s_payloads_published, ",", &save) : NULL; o; o = strtok_r(NULL, ",", &save)) {
+        if (!name_in_list(o, ids ? ids : "")) disc_remove("button", o);
+    }
+    free(s_payloads_published);
+    s_payloads_published = ids;
+}
+
 static void publish_discovery(void)
 {
     char x[512];
@@ -201,6 +231,7 @@ static void publish_discovery(void)
     disc_button("key_back", "Key back", "mdi:keyboard-esc", "key", "esc", NULL);
 
     disc_macros();
+    disc_payloads();
     snprintf(x, sizeof(x),
              "\"command_topic\":\"%s/set/macro_steps\",\"state_topic\":\"%s/macro_steps\",\"max\":255,"
              "\"icon\":\"mdi:format-list-numbered\"", s_base, s_base);
@@ -312,6 +343,8 @@ static void handle(const char *topic, const char *payload)
         strlcpy(cmd.seq, payload, sizeof(cmd.seq));
         if (!kb_enqueue(&cmd, err, sizeof(err))) app_set_error(err);
         else kb_record_key(payload);
+    } else if (!strcmp(t, "/cmd/payload")) {
+        if (!payload_enqueue(payload, err, sizeof(err))) app_set_error(err);
     } else if (!strcmp(t, "/cmd/disconnect")) {
         kb_disconnect();
     } else if (!strcmp(t, "/cmd/pair")) {

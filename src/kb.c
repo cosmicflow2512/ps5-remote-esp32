@@ -391,6 +391,7 @@ static uint32_t scaled(uint32_t ms)
  *   text:hello         type text (a-z A-Z 0-9 space - .)
  *   macro:login        run a stored macro
  *   waitjb:15000       wait until the jailbreak check port is open (max 15 s), else fail
+ *   payload:<id>       start a payload through the Payload Manager on the console
  *   wake, skipjb,      leading options: turn the console on first / skip the macro
  *   ifjb:<macro>       or run another macro instead if already jailbroken
  *                      (handled by macro_begin())
@@ -465,6 +466,12 @@ static bool run_seq(const char *seq, const kb_cmd_t *cmd, bool execute, char *er
             continue;
         }
 
+        if (strncmp(tok, "payload:", 8) == 0) {
+            if (!payload_ref_valid(tok + 8)) { snprintf(err, errlen, "bad payload id: %.60s", tok + 8); ok = false; break; }
+            if (execute && !payload_run(tok + 8, cmd->payload_wait_ms, err, errlen)) { ok = false; break; }
+            continue;
+        }
+
         uint32_t wait_ms = 0;
         size_t tl = strlen(tok);
         bool is_wait = false;
@@ -532,6 +539,30 @@ bool kb_validate(const char *seq, char *err, size_t errlen)
 {
     kb_cmd_t tmp = {.press_ms = 1, .gap_ms = 0};
     return run_seq(seq, &tmp, false, err, errlen, 0);
+}
+
+/* false if the steps only wait or start payloads: those need no Bluetooth connection */
+static bool needs_keyboard(const char *seq, int depth)
+{
+    bool need = false;
+    char *copy = strdup(seq), *save = NULL;
+    if (!copy) return true;
+    for (char *tok = strtok_r(copy, ",;\n\r", &save); tok && !need; tok = strtok_r(NULL, ",;\n\r", &save)) {
+        str_lower_trim(tok);
+        size_t n = strlen(tok);
+        if (strcmp(tok, "jailbroken:") == 0) break;
+        if (!n || !strcmp(tok, "wake") || !strcmp(tok, "skipjb") || !strncmp(tok, "ifjb:", 5) || !strncmp(tok, "payload:", 8) ||
+            !strncmp(tok, "wait:", 5) || !strncmp(tok, "delay:", 6) || !strncmp(tok, "waitjb:", 7) ||
+            (isdigit((unsigned char)tok[0]) && n > 2 && !strcmp(tok + n - 2, "ms"))) continue;
+        need = true;
+        if (strncmp(tok, "macro:", 6) == 0 && depth < MACRO_DEPTH_MAX) {
+            char *m = macro_load(tok + 6);
+            if (m) need = needs_keyboard(m, depth + 1);
+            free(m);
+        }
+    }
+    free(copy);
+    return need;
 }
 
 /* ----------------------------------------------------------------- HID device */
@@ -717,7 +748,7 @@ static void worker_task(void *arg)
         else if (strncmp(cmd.seq, "macro:", 6) == 0) strlcpy(label, cmd.seq + 6, sizeof(label));
         else if (strstr(cmd.seq, "text:") || strlen(cmd.seq) > 30) strlcpy(label, "key sequence", sizeof(label));
         else strlcpy(label, cmd.seq, sizeof(label));
-        if (ensure_connected(cmd.attempts)) {
+        if ((!cmd.connect_only && !needs_keyboard(cmd.seq, 0)) || ensure_connected(cmd.attempts)) {
             err[0] = 0;
             if (cmd.connect_only) {
                 app_set_error("");
@@ -755,6 +786,7 @@ void kb_cmd_defaults(kb_cmd_t *cmd)
     cmd->gap_ms = g_cfg.gap_ms;
     cmd->idle_ms = -1;
     cmd->attempts = 0;
+    cmd->payload_wait_ms = PAYLOAD_WAIT_MACRO_MS;
 }
 
 bool kb_enqueue(const kb_cmd_t *cmd, char *err, size_t errlen)
@@ -808,7 +840,7 @@ void factory_reset(bool keep_wifi)
 {
     ESP_LOGW(TAG, "factory reset%s", keep_wifi ? " (keeping Wi-Fi)" : "");
     kb_forget_all();
-    static const char *const ns[] = {"cfg", MACRO_NS, MACRO_PREV_NS, "ps5kb"};
+    static const char *const ns[] = {"cfg", MACRO_NS, MACRO_PREV_NS, "ps5kb", "payloads"};
     for (size_t i = 0; i < sizeof(ns) / sizeof(ns[0]); i++) {
         nvs_handle_t h;
         if (nvs_open(ns[i], NVS_READWRITE, &h) == ESP_OK) {
@@ -955,7 +987,7 @@ void kb_init(void)
     bda_to_str(esp_bt_dev_get_address(), addr, sizeof(addr));
     ESP_LOGI(TAG, "keyboard bluetooth address %s", addr);
 
-    xTaskCreate(worker_task, "kb_worker", 6144, NULL, 5, NULL);
+    xTaskCreate(worker_task, "kb_worker", 7168, NULL, 5, NULL);
 }
 
 /* leading option steps: "wake", "skipjb", "ifjb:<macro>" (any order, before the first key) */

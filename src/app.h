@@ -12,7 +12,7 @@
 #include <stdint.h>
 
 #define FW_NAME     "ps5-remote"
-#define FW_VERSION  "1.0.1"
+#define FW_VERSION  "1.1.0"
 
 #define MACRO_NAME_MAX   15     /* NVS key limit */
 #define SEQ_MAX_LEN      1024
@@ -95,6 +95,7 @@ typedef struct {
     uint8_t  attempts;     /* 0: setting */
     bool     connect_only;
     char     label[40];          /* shown in the activity line; empty = derived from seq */
+    uint32_t payload_wait_ms;    /* how long a payload: step waits for the Payload Manager */
 } kb_cmd_t;
 
 void kb_init(void);
@@ -129,6 +130,26 @@ int  macro_list_previous(char *buf, size_t len);
 void kb_forget_all(void);                        /* remove every Bluetooth bond and the paired host */
 void factory_reset(bool keep_wifi);              /* erases settings, macros, pairing (and Wi-Fi), restarts */
 int  macro_count(void);
+
+/* --------------------------------------------------------------- payloads */
+
+/* Payloads installed in the Payload Manager on the console. ref = catalog id or slot key. */
+#define PAYLOAD_REF_MAX  127
+#define PAYLOAD_SHOW     0x01   /* button on the Control page and in Home Assistant */
+#define PAYLOAD_UPDATE   0x02   /* let the Payload Manager update it before every start */
+#define PAYLOAD_WAIT_MACRO_MS   90000   /* in a macro the jailbreak may still be running */
+#define PAYLOAD_WAIT_DIRECT_MS  8000
+
+bool payload_ref_valid(const char *ref);
+int  payload_fetch(char *err, size_t errlen);    /* reads the list from the console; count or -1 */
+char *payload_list_json(void);                   /* stored list; caller frees with cJSON_free */
+void payload_each_shown(void (*cb)(const char *ref, const char *name, void *arg), void *arg);
+/* change (or add) a list entry; show/update: 0, 1 or -1 = leave as it is */
+bool payload_set(const char *ref, const char *name, int show, int update, char *err, size_t errlen);
+bool payload_remove(const char *ref, char *err, size_t errlen);
+bool payload_enqueue(const char *ref, char *err, size_t errlen);     /* start it now */
+/* waits for the Payload Manager, updates if chosen, starts it. Blocks; used by the keyboard task. */
+bool payload_run(const char *ref, uint32_t wait_ms, char *err, size_t errlen);
 
 /* ---------------------------------------------------------------- network */
 

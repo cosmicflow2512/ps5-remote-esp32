@@ -2,6 +2,22 @@
 
 All notable changes to this project. Versions follow [Semantic Versioning](https://semver.org).
 
+## 1.1.0 - unreleased
+
+### Added
+
+- **Start payloads:** the device can start payloads that are installed in the [Payload Manager](https://github.com/itsPLK/ps5-payload-manager) (0.6.5 or newer) on the console. No payload is stored on the device, and TCP port 9021 does not have to be open.
+  - *Macros › Payloads › Load from PS5* reads the list of installed payloads once. After that they can be chosen while the console is off.
+  - *Show button* adds a button to the *Control* page and to Home Assistant.
+  - *Update before start* lets the Payload Manager install a newer version first. Uploaded payloads and payloads from USB cannot be updated this way.
+  - New macro step `payload:<id>` (*+ Payload* in the editor), for example at the end of a jailbreak macro. It waits until the Payload Manager is running and has finished its own autoload.
+- **Copy a macro:** *Copy* opens a new macro with the same steps.
+- **HTTP API:** `/api/payloads`, `/api/payloads/load` and `/api/payloads/launch`. **MQTT:** `cmd/payload`.
+
+### Changed
+
+- A sequence that only waits or starts payloads no longer connects the keyboard.
+
 ## 1.0.1 - 2026-12-22
 
 ### Fixed

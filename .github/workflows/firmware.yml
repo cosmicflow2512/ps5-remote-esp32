@@ -7,7 +7,7 @@ name: Firmware
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
     tags: ['v*']
   release:
     types: [published]

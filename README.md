@@ -62,7 +62,7 @@ The controller you spoofed should be off during a wake (it is when the console i
 ## Web UI
 
 - **Control:** Turn on console, one button per macro, keys, free sequence
-- **Macros:** list and run; the editor has three parts:
+- **Macros:** list, run and copy macros; manage [payloads](#payloads). The editor has three parts:
   1. *Start* - turn the console on first
   2. *Steps* - key + wait after each key, move up/down, record with an on-screen D-pad, test, scale all waits ±10 %
   3. *If the console is already jailbroken* - run the steps anyway, do nothing, or run other steps instead (own list, also recordable)
@@ -108,10 +108,28 @@ macro:other
 | `text:hello` | type text (a-z A-Z 0-9 space `-` `.`, US key codes) |
 | `macro:name` | run another macro (nesting depth 3) |
 | `waitjb:15000` | wait until the jailbreak check port is open (the step picker defaults to 15 s, independent of the boot timeout), then continue at once; the macro fails with "jailbreak not detected" otherwise |
+| `payload:shadowmountplus` | start a payload through the Payload Manager on the console, see [Payloads](#payloads) |
 | `wake` | leading option: turn the console on first and wait until it has booted (editor: *Turn on the console first*) |
 | `jailbroken:` | the steps after it run **instead** when the jailbreak check port is open; nothing after it = do nothing (editor: section 3) |
 
 **Delay after the keyboard connects** (default 2000 ms) is waited once before the first key whenever the keyboard has to connect first, e.g. to let the console leave the "Press the PS button" screen. **Macro timing** (percent) scales every `wait:` in all macros, e.g. 120 % when the console is slower than during recording. **Key press time** and **Gap between keys** apply to every key.
+
+## Payloads
+
+The device can start payloads that are installed in the [Payload Manager](https://github.com/itsPLK/ps5-payload-manager) on the console (0.6.5 or newer), directly or as a step of a macro. It only sends the request; the payload itself stays on the console and the Payload Manager keeps it up to date. TCP port 9021 does not have to be reachable from the network, only the Payload Manager's port 8084.
+
+1. Set the **Console IP address** (*Settings › Turn on*). Turn the console on, jailbreak it and start the Payload Manager.
+2. *Macros › Payloads › Load from PS5*. The list is stored on the device, so payloads can be chosen while the console is off. Load it again after installing something new.
+3. Per payload: **Show button** adds a button to the *Control* page and to Home Assistant, **Update before start** lets the Payload Manager install a newer version before every start. If the update fails, the installed version is started.
+4. In a macro: *+ Payload* in the editor. To keep the plain jailbreak macro, use *Copy* and add the payload to the copy.
+
+A `payload:` step in a macro waits up to 90 s for the Payload Manager and then until its autoload has finished. A payload is stored by its catalog id, which stays the same across versions: after an update, also one made on the console, the new version is started.
+
+- **Do not add what the Payload Manager's autoload starts already.** The Payload Manager does not stop running payloads, so a second start runs a second copy.
+- Uploaded payloads and payloads from USB can be started, but not updated from here. If both versions are kept when uploading a new one, the old one is still started: load the list again and choose the new one.
+- If port 9021 is closed on your console, set the **Jailbreak check port** to `8084`: the console then counts as jailbroken while the Payload Manager is running.
+- Starting and updating use the documented [Payload API](https://github.com/itsPLK/ps5-payload-manager/blob/main/PAYLOAD_API.md). The list and the autoload state come from the pages behind the Payload Manager's own web UI and may change; payloads can then be added with *Add by id*.
+- The icons are loaded by your browser from the Payload Manager's official catalog on GitHub Pages. Without internet a letter is shown. Home Assistant shows a generic icon.
 
 ## Home Assistant
 
@@ -120,6 +138,7 @@ Settings › *Home Assistant (MQTT)*: broker URI (`mqtt://host:1883`), user, pas
 | Entity | Purpose |
 |---|---|
 | Button *Run &lt;macro&gt;* | one per macro, added/removed automatically; turn-on macros turn the console on first |
+| Button *Start &lt;payload&gt;* | one per payload with *Show button*, see [Payloads](#payloads) |
 | Button *Turn on console*, *Disconnect keyboard*, *Key up/down/left/right/enter/back* | control |
 | Select *Macro to edit* + Text *Macro steps* | edit a macro's steps (up to 255 characters; longer ones in the web UI) |
 | Number *Macro timing*, *Key press time*, *Key gap*, *Boot delay*, *Delay after console online*, *Boot timeout*, … | tuning |
@@ -132,7 +151,7 @@ Settings › *Home Assistant (MQTT)*: broker URI (`mqtt://host:1883`), user, pas
 
 **HomeKit / Siri:** expose a *Run &lt;macro&gt;* button (or a script that presses it) with Home Assistant's HomeKit Bridge integration.
 
-MQTT topics: `ps5remote/<id>/state`, `…/settings`, `…/macro_steps`, commands on `…/cmd/<wake|run|disconnect|pair|reboot|key>` (`run` payload = macro name), settings on `…/set/<name>`.
+MQTT topics: `ps5remote/<id>/state`, `…/settings`, `…/macro_steps`, commands on `…/cmd/<wake|run|payload|disconnect|pair|reboot|key>` (`run` payload = macro name, `payload` payload = payload id), settings on `…/set/<name>`.
 
 ## HTTP API
 
@@ -146,6 +165,10 @@ MQTT topics: `ps5remote/<id>/state`, `…/settings`, `…/macro_steps`, commands
 | POST | `/api/sequence` | body = sequence |
 | GET | `/api/macros` | all macros |
 | GET / POST / DELETE | `/api/macros/<name>` | get / run (turn-on macros turn the console on first) / delete; `?save=1` with body = save |
+| GET | `/api/payloads` | stored payload list |
+| POST | `/api/payloads/load` | read the list from the Payload Manager on the console |
+| POST | `/api/payloads?ref=<id>` | change an entry, or add it: `&show=0/1`, `&update=0/1`, `&name=…`; `&delete=1` removes it |
+| POST | `/api/payloads/launch?ref=<id>` | start a payload |
 | POST | `/api/record/start`, `/api/record/stop?name=<name>` | recording |
 | POST | `/api/pair`, `/api/unpair`, `/api/connect`, `/api/disconnect` | keyboard |
 | POST | `/api/wifi` | `ssid=…&password=…`, restarts |

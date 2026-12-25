@@ -223,7 +223,7 @@ main{padding-top:18px;padding-bottom:24px}
 #control .shortcuts .subtle{color:#91b3ff;gap:4px}
 #control .subtle svg{width:18px;height:18px}
 #control .shortcuts .subtle svg{width:15px;stroke-width:2}
-.hero,.remote,#quick button.launch{border:1px solid var(--line);border-radius:20px;background:var(--card)}
+.hero,.remote,#control div.tiles .launch{border:1px solid var(--line);border-radius:20px;background:var(--card)}
 #control .hero{position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:24px;border-radius:16px;background:linear-gradient(115deg,#182238,#1c2a48);border-color:#304467}
 #control .hero h2{font-size:22px;font-weight:630;letter-spacing:-.6px}
 #powerState{display:flex;align-items:center;gap:9px;font-size:15px;color:#d4deee;margin-top:5px}
@@ -234,8 +234,8 @@ main{padding-top:18px;padding-bottom:24px}
 #control #wake svg{width:19px;stroke-width:2.1}
 .shortcuts{margin:22px 0 0}
 .shortcuts .heading{margin:0 2px 12px}
-#quick{display:grid;gap:9px}
-#control #quick .launch{gap:14px;text-align:left;justify-content:flex-start;padding:11px 18px 11px 12px;border-radius:15px;background:#191e29;border:1px solid #2a3241;font-weight:570;min-width:0}
+.tiles{display:grid;gap:9px}
+#control div.tiles .launch{gap:14px;text-align:left;justify-content:flex-start;padding:11px 18px 11px 12px;border-radius:15px;background:#191e29;border:1px solid #2a3241;font-weight:570;min-width:0}
 .launch .glyph{background:var(--shade);color:var(--ink);border-radius:11px;display:grid;place-items:center;width:40px;height:40px;flex:none}
 .launch .glyph svg{width:22px;height:22px}
 .launch .title{overflow-wrap:anywhere;line-height:1.2}
@@ -292,8 +292,8 @@ summary::-webkit-details-marker{display:none}
  #control h2{font-size:17px}
  .shortcuts{margin-top:14px}
  .shortcuts .heading{margin-bottom:8px}
- #quick{grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
- #control #quick .launch{flex-direction:column;padding:14px 4px;gap:9px;background:#1b202c;font-size:14px;text-align:center;justify-content:center;border-radius:14px}
+ .tiles{grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+ #control div.tiles .launch{flex-direction:column;padding:14px 4px;gap:9px;background:#1b202c;font-size:14px;text-align:center;justify-content:center;border-radius:14px}
  .launch .glyph{background:none;width:auto;height:auto}
  .launch .glyph svg.ico{width:24px;height:24px}
  .launch>svg{display:none}
@@ -313,7 +313,7 @@ summary::-webkit-details-marker{display:none}
  #control #wake{font-size:13px}
  .shortcuts{margin-top:10px}
  .shortcuts .heading{margin-bottom:5px}
- #control #quick .launch{padding:10px 3px;gap:6px;font-size:13px}
+ #control div.tiles .launch{padding:10px 3px;gap:6px;font-size:13px}
  .remote{margin-top:12px;padding:8px 12px 0}
  .dial{--size:clamp(158px,25vh,195px)}
  .keysArea{padding:7px 0 10px;gap:14px 6px}
@@ -323,7 +323,7 @@ summary::-webkit-details-marker{display:none}
 @media(max-width:365px) and (max-height:650px){
  .shortcuts{margin-top:5px}
  .shortcuts .heading{margin-bottom:3px}
- #control #quick .launch{padding:7px 3px}
+ #control div.tiles .launch{padding:7px 3px}
  .remote{margin-top:8px;padding-top:5px}
  .dial{--size:142px}
  .keysArea{gap:12px 6px}
@@ -483,6 +483,34 @@ label.opt{margin:0 0 12px}
 }
 #lastErr:empty{display:none}
 #actText{overflow-wrap:anywhere}
+
+/* payloads */
+.payIcon{display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:11px;overflow:hidden;background:var(--shade);color:var(--ink);font-weight:650;font-size:17px;line-height:1}
+.payIcon img{width:100%;height:100%;object-fit:cover;display:block}
+#payBox{margin-top:16px}
+#payloads{margin-top:30px}
+#payloads .intro{color:#a9b5ca;font-size:13px;margin:0 0 14px}
+.payLine .opts{display:flex;gap:16px;margin-top:7px;flex-wrap:wrap}
+.payLine .opts label{display:flex;align-items:center;gap:7px;margin:0;font-size:13px;color:#c3cee2;cursor:pointer}
+.payLine .opts input{margin:0;width:17px;height:17px;accent-color:#4d7dff}
+#payloads .intro a{color:#9fc0ff}
+#payloads form{display:flex;gap:8px;margin-top:10px}
+#payloads form input{flex:1;min-width:0;font-size:16px}
+#editor .payPick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:8px}
+#editor .payPick button{justify-content:flex-start;gap:8px;min-width:0;padding:6px 8px;font-size:13px;text-align:left;background:#22304a;color:#dbe7ff}
+#editor .payPick button span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#editor .payPick [aria-pressed=true]{box-shadow:inset 0 0 0 1px #87aeff}
+#editor .payPick .payIcon,#editor .pick .payIcon{width:24px;height:24px;border-radius:6px;font-size:12px;flex:none;text-align:center}
+#editor .payAdd{margin-top:9px;padding:12px;background:#151c27;border-radius:10px}
+#editor .payAdd .payPick{margin:0}
+#editor .payHint{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:12px;padding:10px 12px;border:1px solid #37537f;border-radius:10px;background:#18233a;font-size:13px;color:#c9dbff}
+#editor .payHint[hidden]{display:none}
+#editor .payHint .grow{flex:1 1 230px}
+@media(max-width:750px){
+ #control div.tiles .launch .payIcon{width:30px;height:30px;border-radius:8px;font-size:14px}
+ #payBox{margin-top:12px}
+}
+@media(max-width:600px){#editor .payPick{grid-template-columns:1fr 1fr}#editor .foot .add svg{display:none}}
 </style></head><body><div class="mast">
 <header>
   <h1><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 5.5h11c3 0 4 5 5 10 .8 4.7-2.6 5.2-5 2l-1.6-2h-8l-1.6 2c-2.5 3.2-5.8 2.7-5-2 1-5 2-10 5.2-10ZM7.4 8.5v4m-2-2h4m6.3 1h.35m2.1-2.4h.3"/></svg> PS5 Remote <span id="ver"></span></h1>
@@ -512,7 +540,11 @@ label.opt{margin:0 0 12px}
   </div>
   <div id="lastErr" class="hint"></div><div class="shortcuts">
    <div class="heading"><h2>Macros</h2><button class="subtle" onclick="openTab('macros')">Manage <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5 15 12l-5.5 5.5"/></svg></button></div>
-   <div id="quick"></div>
+   <div id="quick" class="tiles"></div>
+   <div id="payBox" hidden>
+    <div class="heading"><h2>Payloads</h2><button class="subtle" onclick="openTab('macros');$('#payloads').scrollIntoView()">Manage <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5 15 12l-5.5 5.5"/></svg></button></div>
+    <div id="payQuick" class="tiles"></div>
+   </div>
   </div>
  </div>
  <div class="remote">
@@ -534,7 +566,11 @@ label.opt{margin:0 0 12px}
    <form onsubmit="event.preventDefault();sendSeq()"><input aria-label="Sequence" id="seq" placeholder="up, right*2, wait:500, enter" autocomplete="off"><button type="submit">Send</button></form></details>
  </div>
 </section>
-<section id="macros"><div class="card library"><div class="heading"><h2>Macros</h2><button class="light" onclick="document.getElementById('impFile').click()"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4"/></svg> Import</button></div><input id="impFile" type="file" accept=".json,application/json" hidden onchange="importMacro(this)"><div id="mlist"></div><button class="new" onclick="newMacro()"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg> New macro</button><div id="deleted" class="hint"></div></div><div class="card" id="editor" style="display:none">
+<section id="macros"><div class="card library"><div class="heading"><h2>Macros</h2><button class="light" onclick="document.getElementById('impFile').click()"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4"/></svg> Import</button></div><input id="impFile" type="file" accept=".json,application/json" hidden onchange="importMacro(this)"><div id="mlist"></div><button class="new" onclick="newMacro()"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg> New macro</button><div id="deleted" class="hint"></div></div><div class="card library" id="payloads"><div class="heading"><h2>Payloads</h2><button id="payLoad" onclick="loadFromConsole()"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg> Load from PS5</button></div>
+ <p class="intro">Starts payloads that are installed in the <a href="https://github.com/itsPLK/ps5-payload-manager" target="_blank" rel="noopener">Payload Manager</a> on the console. To load the list, the console has to be on and jailbroken with the Payload Manager running. Load it again after installing something new.</p>
+ <div id="payList"></div>
+ <details><summary class="footnote">Add by id</summary><form onsubmit="event.preventDefault();addPayloadId(this)"><input name="ref" aria-label="Payload id" placeholder="Catalog id, e.g. shadowmountplus" maxlength="127" autocapitalize="none" autocomplete="off" required><button>Add</button></form></details></div>
+<div class="card" id="editor" style="display:none">
     <div class="top">
       <div class="grow">
         <small id="editState">Edit macro</small>
@@ -573,7 +609,7 @@ label.opt{margin:0 0 12px}
     <details class="aux" id="advanced" ontoggle="if(this.open&&!rawDirty)toRaw()"><summary>Edit as text</summary>
       <textarea id="raw" style="margin-top:8px" oninput="rawDirty=true"></textarea>
       <div class="row tb"><button class="b s sm" onclick="fromRaw()">Apply text</button><button class="b s sm" onclick="toRaw()">Reload from editor</button></div>
-      <div class="hint">PS · Home = hold:pause:1500, PS · Control Center = pause. Keys: up down left right enter esc pause home backspace tab space a-z 0-9, ctrl+alt+x, right*3, hold:pause:1500, text:hello, macro:other, wait:500, waitjb:15000 (15 s default timeout for this step, separate from the boot timeout).
+      <div class="hint">PS · Home = hold:pause:1500, PS · Control Center = pause. Keys: up down left right enter esc pause home backspace tab space a-z 0-9, ctrl+alt+x, right*3, hold:pause:1500, text:hello, macro:other, wait:500, waitjb:15000 (15 s default timeout for this step, separate from the boot timeout), payload:shadowmountplus (id from the payload list).
         Options at the start: wake, skipjb. The steps after <code>jailbroken:</code> run instead when the console is already jailbroken.</div>
     </details>
 
@@ -651,6 +687,8 @@ label.opt{margin:0 0 12px}
 </section>
 </main><div id="toast" role="status"></div><script>
 const $=s=>document.querySelector(s);
+let payloads=[],payIcons={},payIconsTime=0;
+try{const c=JSON.parse(localStorage.getItem('payIcons'));if(c){payIcons=c.i;payIconsTime=c.t}}catch(e){}
 let st={},macros={},steps=[],editing=null;
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function toast(t,bad){const e=$('#toast');e.textContent=t;e.style.borderColor=bad?'var(--bad)':'var(--line)';e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',3500)}
@@ -671,7 +709,7 @@ let pollTimer=null;function schedule(ms){clearTimeout(pollTimer);pollTimer=setTi
 function key(k){act('/api/key/'+k)}
 function psKey(home){act('/api/key/pause'+(home?'?hold=1500':''),undefined,home?'PS · Home':'PS · Control Center')}
 function sendSeq(){const v=$('#seq').value.trim();if(!v)return toast('Enter keys first, e.g. up, right*2, enter',1);act('/api/sequence',v,'sequence')}
-const icons={"gamepad": "M6.5 5.5h11c3 0 4 5 5 10 .8 4.7-2.6 5.2-5 2l-1.6-2h-8l-1.6 2c-2.5 3.2-5.8 2.7-5-2 1-5 2-10 5.2-10ZM7.4 8.5v4m-2-2h4m6.3 1h.35m2.1-2.4h.3", "wifi": "M2 8a15 15 0 0 1 20 0M5.5 11.6a10 10 0 0 1 13 0M9 15a5 5 0 0 1 6 0M11.9 18.6h.2", "bt": "M6 17l12-10-6-5v20l6-5L6 7", "power": "M12 2v10M6.3 5.2a9 9 0 1 0 11.4 0", "up": "M6.5 14.5 12 9l5.5 5.5", "down": "M6.5 9.5 12 15l5.5-5.5", "left": "M14.5 6.5 9 12l5.5 5.5", "right": "M9.5 6.5 15 12l-5.5 5.5", "keyboard": "M4 5h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V7q0-2 2-2ZM6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12h.1M10 12h.1M14 12h.1M18 12h.1M8 15.5h8", "back": "M9 4 3 10l6 6M3 10h12a5.5 5.5 0 0 1 0 11h-2", "home": "m3 10 9-7.5 9 7.5v9a2 2 0 0 1-2 2h-4v-8H9v8H5a2 2 0 0 1-2-2Z", "pause": "M6 4h3.5v16H6zM14.5 4H18v16h-3.5z", "delete": "M8 5h12q2 0 2 2v10q0 2-2 2H8L2 12ZM12 10l5 4m-5 0 5-4", "code": "M7 7 2 12l5 5M17 7l5 5-5 5M14 4l-4 16", "x": "m6 6 12 12M6 18 18 6", "login": "M13 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6M3 12h12m-5-5 5 5-5 5", "media": "M4.5 4h15Q22 4 22 6.5v11Q22 20 19.5 20h-15Q2 20 2 17.5v-11Q2 4 4.5 4ZM10 8.5l5 3.5-5 3.5Z", "play": "M6 4.7q0-1.8 1.6-.9l12 7.3q1.6.9 0 1.8l-12 7.3Q6 21 6 19.3Z", "check": "m4 12 5 5L20 6", "circle": "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0Z", "cross": "M5 5l14 14M19 5 5 19", "time": "M12 22a10 10 0 1 1 0-20 10 10 0 0 1 0 20ZM12 6v6l4 2", "arrows": "M5 8h14l-4-4M19 16H5l4 4", "chip": "M5 5h14v14H5zM9 9h6v6H9zM8 2v3m8-3v3M8 19v3m8-3v3M2 8h3m-3 8h3M19 8h3m-3 8h3", "download": "M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4", "importfile": "M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4", "plus": "M5 12h14M12 5v14", "trash": "M3 6h18M9 6V3h6v3m3 0-1 15H7L6 6m4 4v7m4-7v7", "edit": "M15 5l4 4M4 20l5-1L21 7a2 2 0 0 0 0-3l-1-1a2 2 0 0 0-3 0L5 15z", "link": "M8 9h8v6H8zM2 6h4v3H2zM18 15h4v3h-4zM6 8l2 2m8 4 2 2", "shield": "M12 2l8 3v6q0 7-8 11-8-4-8-11V5zM8 12l3 3 5-6", "tune": "M3 6h10m4 0h4M3 18h4m4 0h10M13 3h4v6h-4zM7 15h4v6H7z", "file": "M5 3h10l4 4v14H5zM14 3v5h5m-10 5h6m-6 4h6", "reset": "M3 4v6h6M3 10a9 9 0 1 1 2 8", "log": "M4 6l5 5-5 5m8 1h8"};
+const icons={"copy": "M8 8h12v13H8zM4 16H3V3h12v1", "gamepad": "M6.5 5.5h11c3 0 4 5 5 10 .8 4.7-2.6 5.2-5 2l-1.6-2h-8l-1.6 2c-2.5 3.2-5.8 2.7-5-2 1-5 2-10 5.2-10ZM7.4 8.5v4m-2-2h4m6.3 1h.35m2.1-2.4h.3", "wifi": "M2 8a15 15 0 0 1 20 0M5.5 11.6a10 10 0 0 1 13 0M9 15a5 5 0 0 1 6 0M11.9 18.6h.2", "bt": "M6 17l12-10-6-5v20l6-5L6 7", "power": "M12 2v10M6.3 5.2a9 9 0 1 0 11.4 0", "up": "M6.5 14.5 12 9l5.5 5.5", "down": "M6.5 9.5 12 15l5.5-5.5", "left": "M14.5 6.5 9 12l5.5 5.5", "right": "M9.5 6.5 15 12l-5.5 5.5", "keyboard": "M4 5h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V7q0-2 2-2ZM6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12h.1M10 12h.1M14 12h.1M18 12h.1M8 15.5h8", "back": "M9 4 3 10l6 6M3 10h12a5.5 5.5 0 0 1 0 11h-2", "home": "m3 10 9-7.5 9 7.5v9a2 2 0 0 1-2 2h-4v-8H9v8H5a2 2 0 0 1-2-2Z", "pause": "M6 4h3.5v16H6zM14.5 4H18v16h-3.5z", "delete": "M8 5h12q2 0 2 2v10q0 2-2 2H8L2 12ZM12 10l5 4m-5 0 5-4", "code": "M7 7 2 12l5 5M17 7l5 5-5 5M14 4l-4 16", "x": "m6 6 12 12M6 18 18 6", "login": "M13 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6M3 12h12m-5-5 5 5-5 5", "media": "M4.5 4h15Q22 4 22 6.5v11Q22 20 19.5 20h-15Q2 20 2 17.5v-11Q2 4 4.5 4ZM10 8.5l5 3.5-5 3.5Z", "play": "M6 4.7q0-1.8 1.6-.9l12 7.3q1.6.9 0 1.8l-12 7.3Q6 21 6 19.3Z", "check": "m4 12 5 5L20 6", "circle": "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0Z", "cross": "M5 5l14 14M19 5 5 19", "time": "M12 22a10 10 0 1 1 0-20 10 10 0 0 1 0 20ZM12 6v6l4 2", "arrows": "M5 8h14l-4-4M19 16H5l4 4", "chip": "M5 5h14v14H5zM9 9h6v6H9zM8 2v3m8-3v3M8 19v3m8-3v3M2 8h3m-3 8h3M19 8h3m-3 8h3", "download": "M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4", "importfile": "M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4", "plus": "M5 12h14M12 5v14", "trash": "M3 6h18M9 6V3h6v3m3 0-1 15H7L6 6m4 4v7m4-7v7", "edit": "M15 5l4 4M4 20l5-1L21 7a2 2 0 0 0 0-3l-1-1a2 2 0 0 0-3 0L5 15z", "link": "M8 9h8v6H8zM2 6h4v3H2zM18 15h4v3h-4zM6 8l2 2m8 4 2 2", "shield": "M12 2l8 3v6q0 7-8 11-8-4-8-11V5zM8 12l3 3 5-6", "tune": "M3 6h10m4 0h4M3 18h4m4 0h10M13 3h4v6h-4zM7 15h4v6H7z", "file": "M5 3h10l4 4v14H5zM14 3v5h5m-10 5h6m-6 4h6", "reset": "M3 4v6h6M3 10a9 9 0 1 1 2 8", "log": "M4 6l5 5-5 5m8 1h8"};
 function glyph(n){return '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="'+icons[n]+'"/></svg>'}
 
 function showLinks(){
@@ -741,14 +779,14 @@ function markRunning(){
 function runMacro(n){act("/api/macros/"+n,"x",n)}
 const accents=[['login','#8ebaff','#243759'],['media','#b99bff','#342b53'],['gamepad','#5edec0','#193e3e'],['play','#ffbc82','#482f25']];
 async function loadMacros(){
- try{macros=await api('/api/macros')}catch(e){toast(e.message,1);return}
+ try{macros=await api('/api/macros');payloads=(await api('/api/payloads')).payloads||[];drawPayloads()}catch(e){toast(e.message,1);return}
  const quick=[],rows=[];
  for(const [name,q] of Object.entries(macros).sort()){
   const [g,ink,shade]=accents[({login:0,media:1,games:2})[name]??3]||accents[3];
   const style='style="--ink:'+ink+';--shade:'+shade+'"',pic='<span class="glyph">'+glyph(g)+'</span>',title=esc(name[0].toUpperCase()+name.slice(1));
   const o=opts(q),a=parse(o.a),total=a.reduce((n,x)=>n+x.wait,0);
   quick.push(`<button class="launch" data-name="${name}" ${style} onclick="runMacro('${name}')">${pic}<span class="title">${title}</span>${glyph('play')}</button>`);
-  rows.push(`<div class="macroLine" ${style}>${pic}<div class="desc"><b>${title}</b> ${o.wake?'<span class="tag">Wake</span>':''}<small>${a.length} step${a.length===1?'':'s'}${total?' · '+duration(total)+' s wait':''}${o.mode==='alt'?' · Alternative':o.mode==='skip'?' · Conditional':''}</small></div><div class="actions"><button class="primary" onclick="runMacro('${name}')">${glyph('play')} Run</button><button onclick="editMacro('${name}')">${glyph('edit')} Edit</button><button onclick="shareMacro('${name}')">${glyph('download')} Share</button></div></div>`)
+  rows.push(`<div class="macroLine" ${style}>${pic}<div class="desc"><b>${title}</b> ${o.wake?'<span class="tag">Wake</span>':''}<small>${a.length} step${a.length===1?'':'s'}${total?' · '+duration(total)+' s wait':''}${o.mode==='alt'?' · Alternative':o.mode==='skip'?' · Conditional':''}${payRefs(a).map(r=>' · Starts '+esc(payName(r))).join('')}</small></div><div class="actions"><button class="primary" onclick="runMacro('${name}')">${glyph('play')} Run</button><button onclick="editMacro('${name}')">${glyph('edit')} Edit</button><button onclick="copyMacro('${name}')" title="New macro with the same steps">${glyph('copy')} Copy</button><button onclick="shareMacro('${name}')">${glyph('download')} Share</button></div></div>`)
  }
  $('#quick').innerHTML=quick.join('')||'<button onclick="openTab(\'macros\');newMacro()">Add macro</button>';
  $('#mlist').innerHTML=rows.join('')||'<p class="footnote">No macros saved.</p>';markRunning();loadDeleted()
@@ -799,6 +837,8 @@ function keyPress(token){
 }
 function pressToken(key,ms){return ms?'hold:'+key+':'+ms:key}
 function actionLabel(token){
+ const ref=payRef(token);
+ if(ref)return {title:'Start '+payName(ref),html:payIcon(ref)+'<span>'+esc(payName(ref))+'</span>'+icon('chev')};
  const limit=/^waitjb:(\d+)$/i.exec(token);
  if(limit){
   const time='Timeout '+duration(+limit[1])+' s';
@@ -820,9 +860,11 @@ function setupSheet(l,id,title){
  <div class="track columns"><span></span><span>Action</span><span class="waitHeading"></span></div>
  <div id="list${l.toUpperCase()}"></div>
  <div class="flex foot"><button class="add" onclick="addStep('${l}')">${icon('plus')}Step</button>
+ <button class="add" onclick="togglePayAdd('${l}')">${icon('plus')}Payload</button>
  <button class="record" onclick="recStart('${l}')">Record</button><button onclick="testList('${l}')">${icon('play')}Test</button>
  <div class="grow"></div>${btn('Adjust all waits',"toggleScale('"+l+"')",'tune')}</div>
- <div hidden class="flex tb" id="scale${l}"><span class="note">All waits</span><button onclick="scaleWaits('${l}',0.9)">−10%</button><button onclick="scaleWaits('${l}',1.1)">+10%</button></div>`;
+ <div hidden class="flex tb" id="scale${l}"><span class="note">All waits</span><button onclick="scaleWaits('${l}',0.9)">−10%</button><button onclick="scaleWaits('${l}',1.1)">+10%</button></div>
+ <div hidden class="payAdd" id="payAdd${l}"></div>${l==='a'?`<div hidden class="payHint" id="payHint"><span class="grow">If the console is already jailbroken, these steps start no payload.</span><button onclick="payloadWhenJailbroken()">Only start the payload then</button></div>`:''}`;
 }
 setupSheet('a','#mainSteps','Steps');setupSheet('b','#altBox','Alternative steps');
 document.querySelectorAll('#editor [data-icon]').forEach(b=>b.insertAdjacentHTML('afterbegin',icon(b.dataset.icon)));
@@ -913,7 +955,7 @@ function putHold(l,i,ms,typed=false){
 function picker(l,i){
  const k=lists[l][i].key,preset=psChoice(keyPress(k));
  return `<div class="choose">
- <div class="psChoices">${psChoices.map(ps=>`<button aria-pressed="${ps===preset}" onclick="choose('${l}',${i},'${ps.token}')">${icon(ps.icon)}${ps.name}</button>`).join('')}</div>
+ ${(!k||payRef(k))&&payloads.length?payPick(ref=>`choose('${l}',${i},'payload:${ref}')`,payRef(k)):''}<div class="psChoices">${psChoices.map(ps=>`<button aria-pressed="${ps===preset}" onclick="choose('${l}',${i},'${ps.token}')">${icon(ps.icon)}${ps.name}</button>`).join('')}</div>
  <div class="keys">${keys.map(t=>`<button class="${t.startsWith('waitjb:')?'longKey':''}" onclick="choose('${l}',${i},'${t}',true)">${keyText(t)}</button>`).join('')}</div>
  ${advancedSteps?`<form class="flex" onsubmit="event.preventDefault();choose('${l}',${i},this.elements.custom.value.trim())">
  <input name="custom" oninput="this.toggleAttribute('data-edited',this.value!==this.defaultValue)" onkeydown="if(event.key==='Escape'){this.value=this.defaultValue;this.removeAttribute('data-edited')}" aria-label="Custom action" placeholder="Custom, e.g. right*3" value="${esc(k)}" required><button class="primary">Apply</button></form>`:''}</div>`;
@@ -938,7 +980,7 @@ function render(l){
  ${selected?picker(l,i):''}
  ${advancedSteps?stepTools(l,i):''}</div>`
  }).join(''):'<p class="note">Add a step or record keys to begin.</p>';
- summary(l);syncText();
+ summary(l);syncText();payHint();
 }
 function panel(l,i){
  if(!validFields())return;
@@ -994,7 +1036,7 @@ function showTitle(name){
 }
 setUnit('s');
 function mode(){const r=document.querySelector('input[name=jbmode]:checked');return r?r.value:'run'}
-function jbMode(){syncText();$('#altBox').style.display=mode()=='alt'?'block':'none';$('#conditionText').textContent=({run:'Same steps',alt:'Alternative steps',skip:'Skip'})[mode()]}
+function jbMode(){syncText();$('#altBox').style.display=mode()=='alt'?'block':'none';$('#conditionText').textContent=({run:'Same steps',alt:'Alternative steps',skip:'Skip'})[mode()];payHint()}
 function buildSeq(){let q=($('#mWake').checked?'wake, ':'')+serialize(lists.a);const m=mode();
  if(m=='skip')q+=(q.trim()?', ':'')+'jailbroken:';if(m=='alt')q+=(q.trim()?', ':'')+'jailbroken:, '+serialize(lists.b);return q}
 function load(seq){active=null;const o=opts(seq);$('#mWake').checked=o.wake;lists.a=parse(o.a);lists.b=parse(o.b);
@@ -1005,17 +1047,22 @@ function openEditor(name,seq){
  if(working||recTarget)return toast('Finish the current operation first',1);
  editing=name;checkPrevious(name);$('#mName').value=name||'';$('#edDel').style.display=name?'':'none';
  $('#condition').open=$('#advanced').open=false;
- $('#scalea').hidden=$('#scaleb').hidden=true;
- load(seq||'');$('#editor').style.display='block';$('#macros>.card').hidden=true;
+ $('#scalea').hidden=$('#scaleb').hidden=$('#payAdda').hidden=$('#payAddb').hidden=true;
+ load(seq||'');$('#editor').style.display='block';document.querySelectorAll('#macros>.library').forEach(e=>e.hidden=true);
  showTitle(name);baseline=snapshot();window.scrollTo(0,0);
  if(!name)$('#mName').focus({preventScroll:true});
 }
 function newMacro(){openEditor('','')}
+function copyMacro(n){
+ openEditor('',macros[n]||'');if(editing!=='')return;
+ let name,i=2;do{name=n.slice(0,15-String(i).length-1)+'-'+i++}while(macros[name]!==undefined);
+ $('#mName').value=name;$('#edTitle').textContent=name;$('#mName').select()
+}
 function editMacro(n){openEditor(n,macros[n]||'')}
 function closeEditor(force=false){
  if(working||recTarget)return toast('Finish the current operation first',1);
  if(!force&&dirty()&&!confirm('Discard unsaved changes?'))return;
- $('#editor').style.display='none';$('#macros>.card').hidden=false;editing=null;
+ $('#editor').style.display='none';document.querySelectorAll('#macros>.library').forEach(e=>e.hidden=false);editing=null;
  window.scrollTo(0,0)
 }
 function lockEditor(flag){working=flag;$('#editor').inert=flag}
@@ -1048,6 +1095,86 @@ async function recStart(l){if(!validFields())return;if(working||recTarget||rawDi
 async function recStop(){if(working||!recTarget)return;const l=recTarget;lockEditor(true);
  try{const j=await api('/api/record/stop',{method:'POST',body:'x'});recTarget=null;recordMode(false);$('#recBox').style.display='none';const add=parse(j.sequence||'');
   if(!add.length){toast('Nothing recorded',1)}else{if(active?.l===l)active=null;lists[l]=lists[l].filter(s=>s.key.trim()||+s.wait).concat(add);render(l);toRaw();toast(add.length+' steps added')}poll()}catch(e){toast(e.message,1)}finally{lockEditor(false)}}
+
+/* ---------------- payloads ---------------- */
+function payRef(k){const m=/^payload:(.+)$/i.exec(k||'');return m?m[1].trim().toLowerCase():''}
+function payRefs(a){return a.map(x=>payRef(x.key)).filter(Boolean)}
+function payName(ref){return payloads.find(p=>p.ref===ref)?.name||ref.replace(/^(local|repo)\//,'').replace(/@.*$/,'')}
+function payIcon(ref){
+ const src=payIcons[payId(ref)],name=payName(ref),hue=[...ref].reduce((n,c)=>(n*31+c.charCodeAt(0))%360,7);
+ return `<span class="payIcon" aria-hidden="true" style="--shade:hsl(${hue} 38% 27%);--ink:hsl(${hue} 85% 82%)">${src?`<img src="${src}" alt="">`:esc([...name][0].toUpperCase())}</span>`
+}
+function payPick(action,chosen){return `<div class="payPick">${payloads.map(p=>`<button type="button" aria-pressed="${p.ref===chosen}" title="${esc(p.name)}" onclick="${action(p.ref)}">${payIcon(p.ref)}<span>${esc(p.name)}</span></button>`).join('')}</div>`}
+function togglePayAdd(l){
+ const e=$('#payAdd'+l);if(!validFields())return;
+ e.innerHTML=payloads.length?payPick(ref=>`addPayload('${l}','${ref}')`):'<span class="note">No payloads yet. Close the editor and use Payloads › Load from PS5.</span>';
+ e.hidden=!e.hidden;if(!e.hidden)e.scrollIntoView({block:'nearest'})
+}
+function addPayload(l,ref){$('#payAdd'+l).hidden=true;lists[l].push({key:'payload:'+ref,wait:0});showStep(l,lists[l].length-1)}
+/* payloads of the main steps that an already jailbroken console would not get, or only after all the other steps */
+function payMissing(){
+ const main=lists.a.filter(x=>payRef(x.key)),m=mode();
+ if(m==='run'&&main.length===lists.a.length)return [];
+ return m==='alt'?main.filter(x=>!payRefs(lists.b).includes(payRef(x.key))):main
+}
+function payHint(){
+ const e=$('#payHint');if(!e)return;
+ e.hidden=!payMissing().length;
+ e.firstElementChild.textContent=mode()==='run'?'If the console is already jailbroken, all steps run again.':'If the console is already jailbroken, the payload is not started.'
+}
+function payloadWhenJailbroken(){
+ if(!validFields())return;
+ const add=payMissing().map(x=>({...x}));lists.b=(mode()==='alt'?lists.b:[]).concat(add);
+ document.querySelector('input[name=jbmode][value=alt]').checked=true;jbMode();render('b');payHint();$('#condition').open=true
+}
+function drawPayloads(){
+ const shown=payloads.filter(p=>p.show);
+ $('#payBox').hidden=!shown.length;
+ $('#payQuick').innerHTML=shown.map(p=>`<button class="launch" title="Start ${esc(p.name)}" onclick="startPayload('${p.ref}')">${payIcon(p.ref)}<span class="title">${esc(p.name)}</span>${glyph('play')}</button>`).join('');
+ $('#payList').innerHTML=payloads.map(p=>`<div class="macroLine payLine">${payIcon(p.ref)}<div class="desc"><b>${esc(p.name)}</b>
+  <div class="opts"><label title="Button on the Control page and in Home Assistant"><input type="checkbox" ${p.show?'checked':''} onchange="setPayload('${p.ref}','show',this)">Show button</label>
+  ${p.ref.startsWith('local/')?'':`<label title="The Payload Manager updates it before every start"><input type="checkbox" ${p.update?'checked':''} onchange="setPayload('${p.ref}','update',this)">Update before start</label>`}</div></div>
+  <div class="actions"><button class="primary" onclick="startPayload('${p.ref}')">${glyph('play')} Start</button><button onclick="removePayload('${p.ref}')" title="Remove from this list, not from the console">Remove</button></div></div>`).join('');
+ loadPayIcons()
+}
+function startPayload(ref){act('/api/payloads/launch?ref='+encodeURIComponent(ref),'x',payName(ref))}
+async function payCall(url,done){
+ try{payloads=(await api(url,{method:'POST',body:'x'})).payloads;if(done)toast(done())}catch(e){toast(e.message,1)}
+ drawPayloads()
+}
+function setPayload(ref,key,box){return payCall('/api/payloads?ref='+encodeURIComponent(ref)+'&'+key+'='+(box.checked?1:0))}
+function removePayload(ref){if(confirm('Remove "'+payName(ref)+'" from this list? It stays installed on the console.'))payCall('/api/payloads?delete=1&ref='+encodeURIComponent(ref))}
+async function addPayloadId(form){
+ const ref=form.elements.ref.value.trim().toLowerCase();
+ if(!/^[a-z0-9][a-z0-9._-]*$/.test(ref))return toast('Id: a-z 0-9 . _ -',1);
+ await payCall('/api/payloads?ref='+encodeURIComponent(ref),()=>'Added: '+ref);form.reset()
+}
+async function loadFromConsole(){
+ const b=$('#payLoad');b.disabled=true;
+ await payCall('/api/payloads/load',()=>payloads.length+' payloads loaded. Tick "Show button" for the ones you want on the Control page and in Home Assistant.');
+ b.disabled=false
+}
+/* Icons come from the Payload Manager's official catalog and are fetched by the browser, not
+   by the device. Without internet a coloured letter is shown instead. */
+const ICON_URL='https://itsplk.github.io/ps5-payloads-mirror/',ICON_DAYS=7;
+let payIconsAsked=false;
+function payId(ref){return ref.startsWith('local/')?'':ref.replace(/^repo\//,'').replace(/@.*$/,'')}
+async function loadPayIcons(){
+ const ids=payloads.map(p=>payId(p.ref)).filter(Boolean);
+ if(payIconsAsked||!ids.length||(ids.every(id=>id in payIcons)&&Date.now()-payIconsTime<ICON_DAYS*864e5))return;
+ payIconsAsked=true;
+ try{
+  const get=async u=>{const r=await fetch(new URL(u,ICON_URL),{referrerPolicy:'no-referrer',credentials:'omit'});if(!r.ok)throw new Error();return r.json()};
+  const cat=await get('payloads_v2.json'),pics=(await get('icons.json')).icons,found={};
+  for(const id of ids){
+   const src=pics[cat.payloads.find(p=>p.id===id)?.icon_key];
+   found[id]=/^data:image\/(png|jpeg|webp|gif|svg\+xml);base64,[A-Za-z0-9+\/=]+$/.test(src)?src:''
+  }
+  payIcons=found;payIconsTime=Date.now();
+  try{localStorage.setItem('payIcons',JSON.stringify({t:payIconsTime,i:found}))}catch(e){}
+  drawPayloads()
+ }catch(e){}
+}
 
 /* ---------------- share / import / previous ---------------- */
 function download(name,text){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
