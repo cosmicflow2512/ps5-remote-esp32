@@ -264,6 +264,43 @@ int macro_begin(const char *name, char *run, size_t runlen, char *err, size_t er
     return wake_request(WAKE_THEN_MACRO, name, err, errlen) ? 1 : -1;
 }
 
+/* Payload to start after the macro, kept over the restarts that turning the console on needs. */
+#define AFTER_MAGIC 0x41465431u
+typedef struct { uint32_t magic; char macro[MACRO_NAME_MAX + 1]; char ref[PAYLOAD_REF_MAX + 1]; } after_t;
+static RTC_NOINIT_ATTR after_t s_after;
+
+static void after_clear(void) { s_after.magic = 0; }
+
+static bool after_get(const char *macro, char *ref, size_t len)
+{
+    if (s_after.magic != AFTER_MAGIC) return false;
+    s_after.macro[sizeof(s_after.macro) - 1] = 0;
+    s_after.ref[sizeof(s_after.ref) - 1] = 0;
+    if (strcmp(s_after.macro, macro) != 0) return false;
+    strlcpy(ref, s_after.ref, len);
+    return true;
+}
+
+int payload_start(const char *ref, char *err, size_t errlen)
+{
+    if (!payload_ref_valid(ref)) { snprintf(err, errlen, "invalid payload id"); return -1; }
+    const char *macro = g_cfg.payload_macro;
+    if (!macro[0] || payload_running_manager()) return payload_enqueue(ref, NULL, NULL, err, errlen) ? 0 : -1;
+    char *run = malloc(SEQ_MAX_LEN);
+    if (!run) { snprintf(err, errlen, "out of memory"); return -1; }
+    strlcpy(s_after.macro, macro, sizeof(s_after.macro));
+    strlcpy(s_after.ref, ref, sizeof(s_after.ref));
+    s_after.magic = AFTER_MAGIC;
+    int r = macro_begin(macro, run, SEQ_MAX_LEN, err, errlen);
+    if (r != 1) {                               /* no restart: queue macro and payload now */
+        after_clear();
+        if (r == 2) run[0] = 0;                 /* already jailbroken, the macro has nothing to do */
+        if (r >= 0) r = payload_enqueue(ref, run, macro, err, errlen) ? 0 : -1;
+    }
+    free(run);
+    return r;
+}
+
 static char s_pending_macro[MACRO_NAME_MAX + 1];
 
 /* A macro waiting for the console to boot survives a crash: after a watchdog or
@@ -321,6 +358,7 @@ static void routine_task(void *arg)
         }
         if (!ready) {
             resume_clear();
+            after_clear();
             app_set_activity("Failed: %s - console did not come online", s_pending_macro);
             app_set_error("console did not come online (timeout)");
             app_set_status("idle");
@@ -340,8 +378,21 @@ static void routine_task(void *arg)
     free(seq);
     ESP_LOGI(TAG, "console ready (macro %s)", s_pending_macro);
     static char run[SEQ_MAX_LEN];
+    static char after[PAYLOAD_REF_MAX + 1];
+    bool then_payload = after_get(s_pending_macro, after, sizeof(after));
     resume_clear();
-    if (jb_choice(s_pending_macro, opt, ifjb, run, sizeof(run)) == 2) {
+    after_clear();
+    int choice = jb_choice(s_pending_macro, opt, ifjb, run, sizeof(run));
+    if (then_payload) {
+        if (choice == 2) run[0] = 0;
+        if (!payload_enqueue(after, run, s_pending_macro, err, sizeof(err))) {
+            app_set_error(err);
+            app_set_status("idle");
+        }
+        vTaskDelete(NULL);
+        return;
+    }
+    if (choice == 2) {
         app_set_activity("Done: %s - console already jailbroken, nothing to do", s_pending_macro);
         app_set_status("idle");
         vTaskDelete(NULL);
@@ -394,5 +445,6 @@ void app_main(void)
     net_init();
     app_set_status("idle");
 
+    if (!then_macro) after_clear();
     if (then_macro) xTaskCreate(routine_task, "routine", 8192, NULL, 4, NULL);
 }

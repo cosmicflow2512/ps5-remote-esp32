@@ -121,9 +121,10 @@ The device can start payloads that are installed in the [Payload Manager](https:
 1. Set the **Console IP address** (*Settings › Turn on*). Turn the console on, jailbreak it and start the Payload Manager.
 2. *Macros › Payloads › Load from PS5*. The list is stored on the device, so payloads can be chosen while the console is off. After that the device refreshes the list on its own while the Payload Manager is running: about 2 minutes after it has appeared, then every 15 minutes. Newly installed payloads are added, uninstalled ones disappear, also from Home Assistant; your settings per payload are kept. *Load from PS5* refreshes at once and also shows payloads again that you removed from the list.
 3. Per payload: **Show button** adds a button to the *Control* page and to Home Assistant, **Update before start** lets the Payload Manager install a newer version before every start. If the update fails, the installed version is started.
-4. In a macro: *+ Payload* in the editor. To keep the plain jailbreak macro, use *Copy* and add the payload to the copy.
+4. **One tap:** on the *Control* page, choose your jailbreak macro under **If needed, run first**. A payload button, also the one in Home Assistant, then does everything: if the Payload Manager does not answer, the macro runs first (with *Turn on console first* it also turns the console on), then the payload is started. If the Payload Manager is already running, the payload is started at once.
+5. For a fixed combination, use *Copy* on the macro and *+ Payload* in the editor.
 
-A `payload:` step in a macro waits up to 90 s for the Payload Manager and then until its autoload has finished. A payload is stored by its catalog id, which stays the same across versions: after an update, also one made on the console, the new version is started.
+**When is it started?** After the last step of the macro the device asks once per second whether the Payload Manager is running, for up to 90 s, and then waits until its autoload has finished (up to 3 minutes). Without an autoload it starts the payload about 10 s after the Payload Manager has appeared. A payload is stored by its catalog id, which stays the same across versions: after an update, also one made on the console, the new version is started.
 
 - **Do not add what the Payload Manager's autoload starts already.** The Payload Manager does not stop running payloads, so a second start runs a second copy.
 - Uploaded payloads and payloads from USB can be started, but not updated from here. If both versions are kept when uploading a new one, the old one is still started: load the list again and choose the new one.
@@ -168,7 +169,7 @@ MQTT topics: `ps5remote/<id>/state`, `…/settings`, `…/macro_steps`, commands
 | GET | `/api/payloads` | stored payload list |
 | POST | `/api/payloads/load` | read the list from the Payload Manager on the console |
 | POST | `/api/payloads?ref=<id>` | change an entry, or add it: `&show=0/1`, `&update=0/1`, `&name=…`; `&delete=1` removes it |
-| POST | `/api/payloads/launch?ref=<id>` | start a payload |
+| POST | `/api/payloads/launch?ref=<id>` | start a payload; runs the macro `payload_macro` first if the Payload Manager is not running |
 | POST | `/api/record/start`, `/api/record/stop?name=<name>` | recording |
 | POST | `/api/pair`, `/api/unpair`, `/api/connect`, `/api/disconnect` | keyboard |
 | POST | `/api/wifi` | `ssid=…&password=…`, restarts |

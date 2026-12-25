@@ -344,7 +344,7 @@ static void handle(const char *topic, const char *payload)
         if (!kb_enqueue(&cmd, err, sizeof(err))) app_set_error(err);
         else kb_record_key(payload);
     } else if (!strcmp(t, "/cmd/payload")) {
-        if (!payload_enqueue(payload, err, sizeof(err))) app_set_error(err);
+        if (payload_start(payload, err, sizeof(err)) < 0) app_set_error(err);
     } else if (!strcmp(t, "/cmd/disconnect")) {
         kb_disconnect();
     } else if (!strcmp(t, "/cmd/pair")) {

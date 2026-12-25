@@ -565,6 +565,26 @@ static bool needs_keyboard(const char *seq, int depth)
     return need;
 }
 
+static bool starts_payload(const char *seq, const char *ref, int depth)
+{
+    bool found = false;
+    char *copy = strdup(seq), *save = NULL;
+    for (char *tok = copy ? strtok_r(copy, ",;\n\r", &save) : NULL; tok && !found; tok = strtok_r(NULL, ",;\n\r", &save)) {
+        str_lower_trim(tok);
+        if (strcmp(tok, "jailbroken:") == 0) break;
+        if (strncmp(tok, "payload:", 8) == 0) found = strcmp(tok + 8, ref) == 0;
+        if (strncmp(tok, "macro:", 6) == 0 && depth < MACRO_DEPTH_MAX) {
+            char *m = macro_load(tok + 6);
+            if (m) found = starts_payload(m, ref, depth + 1);
+            free(m);
+        }
+    }
+    free(copy);
+    return found;
+}
+
+bool seq_starts_payload(const char *seq, const char *ref) { return starts_payload(seq, ref, 0); }
+
 /* ----------------------------------------------------------------- HID device */
 
 static void pairing_stop(void)
@@ -743,7 +763,7 @@ static void worker_task(void *arg)
         s.busy = true;
         app_notify();
         esp_timer_stop(s.idle_timer);
-        char label[48];
+        char label[64];
         if (cmd.label[0]) strlcpy(label, cmd.label, sizeof(label));
         else if (strncmp(cmd.seq, "macro:", 6) == 0) strlcpy(label, cmd.seq + 6, sizeof(label));
         else if (strstr(cmd.seq, "text:") || strlen(cmd.seq) > 30) strlcpy(label, "key sequence", sizeof(label));

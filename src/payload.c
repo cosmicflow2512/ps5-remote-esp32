@@ -218,6 +218,7 @@ char *payload_list_json(void)
         cJSON_AddItemToArray(arr, o);
     }
     list_free(&l);
+    cJSON_AddStringToObject(root, "first_macro", g_cfg.payload_macro);
     char *out = cJSON_PrintUnformatted(root);
     cJSON_Delete(root);
     return out;
@@ -665,16 +666,28 @@ bool payload_run(const char *ref, uint32_t wait_ms, char *err, size_t errlen)
     return ok;
 }
 
-bool payload_enqueue(const char *ref, char *err, size_t errlen)
+bool payload_running_manager(void)
+{
+    return g_cfg.ps5_ip[0] && net_connected() && net_tcp_open(g_cfg.ps5_ip, PM_PORT, 1500);
+}
+
+bool payload_enqueue(const char *ref, const char *first, const char *macro, char *err, size_t errlen)
 {
     if (!payload_ref_valid(ref)) { snprintf(err, errlen, "invalid payload id"); return false; }
     kb_cmd_t *cmd = malloc(sizeof(*cmd));
     if (!cmd) { snprintf(err, errlen, "out of memory"); return false; }
     kb_cmd_defaults(cmd);
-    cmd->payload_wait_ms = PAYLOAD_WAIT_DIRECT_MS;
-    snprintf(cmd->seq, sizeof(cmd->seq), "payload:%s", ref);
-    payload_info(ref, cmd->label, sizeof(cmd->label));
-    bool ok = kb_enqueue(cmd, err, errlen);
+    char name[NAME_MAX_LEN + 1];
+    payload_info(ref, name, sizeof(name));
+    int n;
+    if (!first) cmd->payload_wait_ms = PAYLOAD_WAIT_DIRECT_MS;
+    if (first && first[0] && seq_starts_payload(first, ref)) n = snprintf(cmd->seq, sizeof(cmd->seq), "%s", first);
+    else n = snprintf(cmd->seq, sizeof(cmd->seq), "%s%spayload:%s", first ? first : "", first && first[0] ? ", " : "", ref);
+    if (first && first[0]) snprintf(cmd->label, sizeof(cmd->label), "%.15s + %s", macro, name);
+    else strlcpy(cmd->label, name, sizeof(cmd->label));
+    bool ok = n < (int)sizeof(cmd->seq);
+    if (!ok) snprintf(err, errlen, "%.15s is too long to add a payload", macro);
+    ok = ok && kb_enqueue(cmd, err, errlen);
     free(cmd);
     return ok;
 }

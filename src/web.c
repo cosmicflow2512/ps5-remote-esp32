@@ -394,8 +394,9 @@ static esp_err_t h_payloads_launch(httpd_req_t *req)
 {
     char err[96], ref[PAYLOAD_REF_MAX * 3 + 1] = "";
     query_param(req, "ref", ref, sizeof(ref));
-    if (!payload_enqueue(ref, err, sizeof(err))) return send_error(req, "400 Bad Request", err);
-    return send_json(req, "200 OK", "{\"ok\":true,\"queued\":true}");
+    int r = payload_start(ref, err, sizeof(err));
+    if (r < 0) return send_error(req, "409 Conflict", err);
+    return send_json(req, "200 OK", r ? "{\"ok\":true,\"waking\":true}" : "{\"ok\":true,\"queued\":true}");
 }
 
 static esp_err_t h_record_start(httpd_req_t *req)

@@ -28,6 +28,7 @@ typedef struct {
     /* remote start routine */
     char     ps5_ip[IP_STR_LEN];            /* optional: wait for ping instead of a fixed boot delay */
     char     start_macro[MACRO_NAME_MAX + 1];
+    char     payload_macro[MACRO_NAME_MAX + 1];  /* run before a payload while the Payload Manager is not running */
     uint16_t boot_delay_s;                  /* used when ps5_ip is empty */
     uint16_t online_delay_s;                /* wait after the console is on */
     uint16_t jb_port;                       /* TCP port open while jailbroken (0 = no check) */
@@ -94,7 +95,7 @@ typedef struct {
     int32_t  idle_ms;      /* <0: setting, 0: stay connected */
     uint8_t  attempts;     /* 0: setting */
     bool     connect_only;
-    char     label[40];          /* shown in the activity line; empty = derived from seq */
+    char     label[64];          /* shown in the activity line; empty = derived from seq */
     uint32_t payload_wait_ms;    /* how long a payload: step waits for the Payload Manager */
 } kb_cmd_t;
 
@@ -151,7 +152,12 @@ void payload_each_shown(void (*cb)(const char *ref, const char *name, void *arg)
 /* change (or add) a list entry; show/update: 0, 1 or -1 = leave as it is */
 bool payload_set(const char *ref, const char *name, int show, int update, char *err, size_t errlen);
 bool payload_remove(const char *ref, char *err, size_t errlen);
-bool payload_enqueue(const char *ref, char *err, size_t errlen);     /* start it now */
+bool payload_running_manager(void);              /* does the Payload Manager answer? */
+/* first = steps to run before it (NULL: none, start it now), macro = their name for the activity line */
+bool payload_enqueue(const char *ref, const char *first, const char *macro, char *err, size_t errlen);
+/* Start a payload from a button: at once if the Payload Manager is running, otherwise after
+   the macro payload_macro. 1 = the console is being turned on first, 0 = queued, -1 = error. */
+int payload_start(const char *ref, char *err, size_t errlen);
 /* waits for the Payload Manager, updates if chosen, starts it. Blocks; used by the keyboard task. */
 bool payload_run(const char *ref, uint32_t wait_ms, char *err, size_t errlen);
 
@@ -210,6 +216,7 @@ void log_clear(void);
    should run now - the sequence to enqueue is in run ("macro:<name>", or the
    steps for an already jailbroken console), -1 on error (err filled). */
 int macro_begin(const char *name, char *run, size_t runlen, char *err, size_t errlen);
+bool seq_starts_payload(const char *seq, const char *ref);   /* does the sequence (or a macro in it) start it already? */
 /* steps after the "jailbroken:" marker; returns false if the macro has no marker */
 bool seq_jb_branch(const char *seq, char *out, size_t outlen);
 bool wake_now(bool force, char *err, size_t errlen);

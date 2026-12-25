@@ -488,6 +488,8 @@ label.opt{margin:0 0 12px}
 .payIcon{display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:11px;overflow:hidden;background:var(--shade);color:var(--ink);font-weight:650;font-size:17px;line-height:1}
 .payIcon img{width:100%;height:100%;object-fit:cover;display:block}
 #payBox{margin-top:16px}
+.payFirst{display:flex;align-items:center;gap:9px;margin:0 2px 11px;font-size:13px;color:#aab8cf}
+.payFirst select{flex:0 1 auto;min-width:0;max-width:220px;padding:7px 10px;border-radius:9px;border:1px solid #313949;background:#1b202c;color:#e3eaf7;font-size:16px}
 #payloads{margin-top:30px}
 #payloads .intro{color:#a9b5ca;font-size:13px;margin:0 0 14px}
 .payLine .opts{display:flex;gap:16px;margin-top:7px;flex-wrap:wrap}
@@ -543,6 +545,7 @@ label.opt{margin:0 0 12px}
    <div id="quick" class="tiles"></div>
    <div id="payBox" hidden>
     <div class="heading"><h2>Payloads</h2><button class="subtle" onclick="openTab('macros');$('#payloads').scrollIntoView()">Manage <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5 15 12l-5.5 5.5"/></svg></button></div>
+    <label class="payFirst" title="Runs when the Payload Manager does not answer, that is when the console is off or not jailbroken yet">If needed, run first: <select id="payMacro" onchange="setPayMacro(this)"></select></label>
     <div id="payQuick" class="tiles"></div>
    </div>
   </div>
@@ -687,7 +690,7 @@ label.opt{margin:0 0 12px}
 </section>
 </main><div id="toast" role="status"></div><script>
 const $=s=>document.querySelector(s);
-let payloads=[],payIcons={},payIconsTime=0;
+let payloads=[],payFirst="",payIcons={},payIconsTime=0;
 try{const c=JSON.parse(localStorage.getItem('payIcons'));if(c){payIcons=c.i;payIconsTime=c.t}}catch(e){}
 let st={},macros={},steps=[],editing=null;
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -779,7 +782,7 @@ function markRunning(){
 function runMacro(n){act("/api/macros/"+n,"x",n)}
 const accents=[['login','#8ebaff','#243759'],['media','#b99bff','#342b53'],['gamepad','#5edec0','#193e3e'],['play','#ffbc82','#482f25']];
 async function loadMacros(){
- try{macros=await api('/api/macros');payloads=(await api('/api/payloads')).payloads||[];drawPayloads()}catch(e){toast(e.message,1);return}
+ try{macros=await api('/api/macros');takePayloads(await api('/api/payloads'));drawPayloads()}catch(e){toast(e.message,1);return}
  const quick=[],rows=[];
  for(const [name,q] of Object.entries(macros).sort()){
   const [g,ink,shade]=accents[({login:0,media:1,games:2})[name]??3]||accents[3];
@@ -1127,7 +1130,15 @@ function payloadWhenJailbroken(){
  const add=payMissing().map(x=>({...x}));lists.b=(mode()==='alt'?lists.b:[]).concat(add);
  document.querySelector('input[name=jbmode][value=alt]').checked=true;jbMode();render('b');payHint();$('#condition').open=true
 }
+function takePayloads(j){payloads=j.payloads||[];payFirst=j.first_macro||''}
+async function setPayMacro(sel){
+ try{await api('/api/settings',{method:'POST',body:'payload_macro='+encodeURIComponent(sel.value),headers:{'Content-Type':'application/x-www-form-urlencoded'}});payFirst=sel.value;
+  toast(payFirst?'One tap on a payload now runs '+payFirst+' first when the console is off or not jailbroken':'Payloads start without a macro')}catch(e){toast(e.message,1)}
+ drawPayloads()
+}
 function drawPayloads(){
+ const names=Object.keys(macros).sort();if(payFirst&&!names.includes(payFirst))names.push(payFirst);
+ $('#payMacro').innerHTML='<option value="">No macro</option>'+names.map(n=>`<option value="${esc(n)}" ${n===payFirst?'selected':''}>${esc(n)}${macros[n]===undefined?' (deleted)':''}</option>`).join('');
  const shown=payloads.filter(p=>p.show);
  $('#payBox').hidden=!shown.length;
  $('#payQuick').innerHTML=shown.map(p=>`<button class="launch" title="Start ${esc(p.name)}" onclick="startPayload('${p.ref}')">${payIcon(p.ref)}<span class="title">${esc(p.name)}</span>${glyph('play')}</button>`).join('');
@@ -1139,7 +1150,7 @@ function drawPayloads(){
 }
 function startPayload(ref){act('/api/payloads/launch?ref='+encodeURIComponent(ref),'x',payName(ref))}
 async function payCall(url,done){
- try{payloads=(await api(url,{method:'POST',body:'x'})).payloads;if(done)toast(done())}catch(e){toast(e.message,1)}
+ try{takePayloads(await api(url,{method:'POST',body:'x'}));if(done)toast(done())}catch(e){toast(e.message,1)}
  drawPayloads()
 }
 function setPayload(ref,key,box){return payCall('/api/payloads?ref='+encodeURIComponent(ref)+'&'+key+'='+(box.checked?1:0))}
