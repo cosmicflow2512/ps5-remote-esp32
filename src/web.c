@@ -386,7 +386,7 @@ static esp_err_t h_payloads(httpd_req_t *req)
 static esp_err_t h_payloads_load(httpd_req_t *req)
 {
     char err[96];
-    return payload_fetch(err, sizeof(err)) < 0 ? send_error(req, "502 Bad Gateway", err) : send_payloads(req);
+    return payload_fetch(false, err, sizeof(err)) < 0 ? send_error(req, "502 Bad Gateway", err) : send_payloads(req);
 }
 
 /* POST /api/payloads/launch?ref=<id> */

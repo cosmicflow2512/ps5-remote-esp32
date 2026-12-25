@@ -19,6 +19,7 @@
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "freertos/semphr.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "lwip/sockets.h"
@@ -34,6 +35,9 @@ static const char *TAG = "payload";
 #define PM_BODY_MAX         16384
 #define PM_ITEM_MAX         12288   /* one entry of /list_payloads */
 #define AUTOLOAD_MAX_S      180     /* give up waiting for the Payload Manager's autoload */
+#define AUTO_FIRST_S        120     /* first automatic read after the Payload Manager has appeared: its own
+                                       web UI is to read the list first, which hands over old favorites once */
+#define AUTO_EVERY_S        900
 #define NVS_NS              "payloads"
 #define NVS_KEY             "list"
 #define LIST_MAX_BYTES      3500    /* the settings storage is small (24 KB for everything) */
@@ -41,8 +45,14 @@ static const char *TAG = "payload";
 
 /* ------------------------------------------------------------------ stored list */
 
-/* One line per payload: ref \t name \t flags. Only touched by the web server task;
-   other tasks read it, and NVS reads are atomic. */
+/* One line per payload: ref \t name \t flags. NVS reads are atomic; changes take s_lock,
+   they come from the web server and from the automatic refresh. */
+
+static SemaphoreHandle_t s_lock;
+
+void payload_init(void) { s_lock = xSemaphoreCreateMutex(); }
+static void lock(void) { xSemaphoreTake(s_lock, portMAX_DELAY); }
+static void unlock(void) { xSemaphoreGive(s_lock); }
 
 typedef struct {
     char    *ref;
@@ -150,7 +160,19 @@ static void list_load(list_t *l)
     free(buf);
 }
 
-/* selected payloads go first if the storage limit cuts the list; dropped = entries left out */
+/* is this what is stored already? */
+static bool list_same(nvs_handle_t h, const char *buf, size_t len)
+{
+    size_t n = 0;
+    if (nvs_get_blob(h, NVS_KEY, NULL, &n) != ESP_OK || n != len) return false;
+    char *old = malloc(n);
+    bool same = old && nvs_get_blob(h, NVS_KEY, old, &n) == ESP_OK && memcmp(old, buf, len) == 0;
+    free(old);
+    return same;
+}
+
+/* Payloads with flags go first if the storage limit cuts the list; dropped = entries left out.
+   An unchanged list is not written again (flash wear) and not published again. */
 static bool list_save(const list_t *l, size_t *dropped)
 {
     char *buf = malloc(LIST_MAX_BYTES + 1);
@@ -166,17 +188,18 @@ static bool list_save(const list_t *l, size_t *dropped)
         }
     }
     if (dropped) *dropped = lost;
-    bool ok = false;
+    bool ok = false, changed = false;
     nvs_handle_t h;
     if (nvs_open(NVS_NS, NVS_READWRITE, &h) == ESP_OK) {
-        esp_err_t e = o ? nvs_set_blob(h, NVS_KEY, buf, o) : nvs_erase_key(h, NVS_KEY);
+        changed = !o || !list_same(h, buf, o);
+        esp_err_t e = !changed ? ESP_OK : o ? nvs_set_blob(h, NVS_KEY, buf, o) : nvs_erase_key(h, NVS_KEY);
         if (!o && e == ESP_ERR_NVS_NOT_FOUND) e = ESP_OK;
         ok = e == ESP_OK && nvs_commit(h) == ESP_OK;
         nvs_close(h);
         if (!ok) ESP_LOGE(TAG, "could not store the payload list: %s", esp_err_to_name(e));
     }
     free(buf);
-    if (ok) ha_mqtt_publish_discovery();
+    if (ok && changed) ha_mqtt_publish_discovery();
     return ok;
 }
 
@@ -186,6 +209,7 @@ char *payload_list_json(void)
     list_load(&l);
     cJSON *root = cJSON_CreateObject(), *arr = cJSON_AddArrayToObject(root, "payloads");
     for (size_t i = 0; i < l.n; i++) {
+        if (l.v[i].flags & PAYLOAD_HIDDEN) continue;
         cJSON *o = cJSON_CreateObject();
         cJSON_AddStringToObject(o, "ref", l.v[i].ref);
         cJSON_AddStringToObject(o, "name", l.v[i].name);
@@ -223,17 +247,20 @@ bool payload_set(const char *ref, const char *name, int show, int update, char *
 {
     if (!payload_ref_valid(ref)) { snprintf(err, errlen, "payload id: a-z 0-9 . _ - (max %d characters)", PAYLOAD_REF_MAX); return false; }
     list_t l;
+    lock();
     list_load(&l);
     item_t *it = list_find(&l, ref);
     bool added = false;
-    if (!it && (added = list_add(&l, ref, NULL, name && name[0] ? name : ref, 0))) it = &l.v[l.n - 1];
+    if (!it && (added = list_add(&l, ref, NULL, name && name[0] ? name : ref, PAYLOAD_MANUAL))) it = &l.v[l.n - 1];
     size_t dropped = 0;
     bool ok = false;
     if (it) {
+        it->flags &= ~PAYLOAD_HIDDEN;
         if (show >= 0) it->flags = (it->flags & ~PAYLOAD_SHOW) | (show ? PAYLOAD_SHOW : 0);
         if (update >= 0) it->flags = (it->flags & ~PAYLOAD_UPDATE) | (update ? PAYLOAD_UPDATE : 0);
         ok = list_save(&l, &dropped);
     }
+    unlock();
     list_free(&l);
     if (ok && added && dropped) { snprintf(err, errlen, "the payload list is full"); return false; }
     if (!ok) snprintf(err, errlen, "could not save (storage full?)");
@@ -243,12 +270,17 @@ bool payload_set(const char *ref, const char *name, int show, int update, char *
 bool payload_remove(const char *ref, char *err, size_t errlen)
 {
     list_t l, keep = {0};
+    lock();
     list_load(&l);
     bool found = list_find(&l, ref) != NULL, ok = found;
     for (size_t i = 0; ok && i < l.n; i++) {
-        if (strcmp(l.v[i].ref, ref) != 0) ok = list_add(&keep, l.v[i].ref, NULL, l.v[i].name, l.v[i].flags);
+        bool gone = strcmp(l.v[i].ref, ref) == 0;
+        if (gone && (l.v[i].flags & PAYLOAD_MANUAL)) continue;
+        /* installed on the console: only hidden, or the next refresh would bring it back */
+        ok = list_add(&keep, l.v[i].ref, NULL, l.v[i].name, gone ? PAYLOAD_HIDDEN : l.v[i].flags);
     }
     ok = ok && list_save(&keep, NULL);
+    unlock();
     list_free(&l);
     list_free(&keep);
     if (!ok) snprintf(err, errlen, found ? "could not save the payload list" : "unknown payload");
@@ -447,7 +479,7 @@ static bool split_feed(void *ctx, const char *data, size_t len)
     return true;
 }
 
-int payload_fetch(char *err, size_t errlen)
+int payload_fetch(bool automatic, char *err, size_t errlen)
 {
     if (!g_cfg.ps5_ip[0]) { snprintf(err, errlen, "set the console IP address first (Settings, Turn on)"); return -1; }
     list_t found = {0};
@@ -479,10 +511,16 @@ int payload_fetch(char *err, size_t errlen)
         }
         free(twice);
         list_t old;
+        lock();
         list_load(&old);
         for (size_t i = 0; i < found.n; i++) {
             const item_t *o = list_find(&old, found.v[i].ref);
-            if (o) found.v[i].flags = o->flags;
+            /* loading by hand shows removed payloads again */
+            if (o) found.v[i].flags = o->flags & ~(PAYLOAD_MANUAL | (automatic ? 0 : PAYLOAD_HIDDEN));
+        }
+        for (size_t i = 0; i < old.n; i++) {
+            if ((old.v[i].flags & PAYLOAD_MANUAL) && !list_find(&found, old.v[i].ref))
+                list_add(&found, old.v[i].ref, NULL, old.v[i].name, old.v[i].flags);
         }
         list_free(&old);
         size_t dropped = 0;
@@ -492,9 +530,36 @@ int payload_fetch(char *err, size_t errlen)
         } else {
             snprintf(err, errlen, "could not save the payload list (storage full?)");
         }
+        unlock();
     }
     list_free(&found);
     return result;
+}
+
+/* Called every few seconds with the console state. Once a list has been loaded by hand, it is
+   kept up to date while the Payload Manager is running. */
+void payload_auto_refresh(bool console_on)
+{
+    static int64_t next;        /* 0: Payload Manager not seen since the console was turned on */
+    if (!console_on) { next = 0; return; }
+    int64_t now = esp_timer_get_time();
+    if (next && (now < next || kb_busy())) return;
+    list_t l;
+    list_load(&l);
+    bool used = l.n > 0;
+    list_free(&l);
+    if (!used) return;
+    if (!next) {
+        if (net_tcp_open(g_cfg.ps5_ip, PM_PORT, 1000)) next = now + (int64_t)AUTO_FIRST_S * 1000000;
+        return;
+    }
+    char err[96];
+    if (payload_fetch(true, err, sizeof(err)) >= 0) {
+        next = now + (int64_t)AUTO_EVERY_S * 1000000;
+    } else {
+        ESP_LOGW(TAG, "payload list not refreshed: %s", err);
+        next = 0;
+    }
 }
 
 /* ------------------------------------------------------------------------ start */

@@ -262,6 +262,7 @@ static void presence_task(void *arg)
             s_jb = jb;
             app_notify();
         }
+        payload_auto_refresh(st == CONSOLE_ON);
         vTaskDelay(pdMS_TO_TICKS(PRESENCE_MS));
     }
 }
@@ -363,5 +364,5 @@ void net_init(void)
     ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &wc));
     ESP_ERROR_CHECK(esp_wifi_start());
     esp_wifi_set_ps(WIFI_PS_MIN_MODEM);
-    xTaskCreate(presence_task, "presence", 4096, NULL, 3, NULL);
+    xTaskCreate(presence_task, "presence", 6144, NULL, 3, NULL);
 }

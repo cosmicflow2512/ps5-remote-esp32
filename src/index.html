@@ -567,7 +567,7 @@ label.opt{margin:0 0 12px}
  </div>
 </section>
 <section id="macros"><div class="card library"><div class="heading"><h2>Macros</h2><button class="light" onclick="document.getElementById('impFile').click()"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4"/></svg> Import</button></div><input id="impFile" type="file" accept=".json,application/json" hidden onchange="importMacro(this)"><div id="mlist"></div><button class="new" onclick="newMacro()"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg> New macro</button><div id="deleted" class="hint"></div></div><div class="card library" id="payloads"><div class="heading"><h2>Payloads</h2><button id="payLoad" onclick="loadFromConsole()"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg> Load from PS5</button></div>
- <p class="intro">Starts payloads that are installed in the <a href="https://github.com/itsPLK/ps5-payload-manager" target="_blank" rel="noopener">Payload Manager</a> on the console. To load the list, the console has to be on and jailbroken with the Payload Manager running. Load it again after installing something new.</p>
+ <p class="intro">Starts payloads that are installed in the <a href="https://github.com/itsPLK/ps5-payload-manager" target="_blank" rel="noopener">Payload Manager</a> on the console. To load the list, the console has to be on and jailbroken with the Payload Manager running. After that it is refreshed automatically while the Payload Manager is running.</p>
  <div id="payList"></div>
  <details><summary class="footnote">Add by id</summary><form onsubmit="event.preventDefault();addPayloadId(this)"><input name="ref" aria-label="Payload id" placeholder="Catalog id, e.g. shadowmountplus" maxlength="127" autocapitalize="none" autocomplete="off" required><button>Add</button></form></details></div>
 <div class="card" id="editor" style="display:none">
@@ -1143,7 +1143,7 @@ async function payCall(url,done){
  drawPayloads()
 }
 function setPayload(ref,key,box){return payCall('/api/payloads?ref='+encodeURIComponent(ref)+'&'+key+'='+(box.checked?1:0))}
-function removePayload(ref){if(confirm('Remove "'+payName(ref)+'" from this list? It stays installed on the console.'))payCall('/api/payloads?delete=1&ref='+encodeURIComponent(ref))}
+function removePayload(ref){if(confirm('Remove "'+payName(ref)+'" from this list? It stays installed on the console, and Load from PS5 shows it again.'))payCall('/api/payloads?delete=1&ref='+encodeURIComponent(ref))}
 async function addPayloadId(form){
  const ref=form.elements.ref.value.trim().toLowerCase();
  if(!/^[a-z0-9][a-z0-9._-]*$/.test(ref))return toast('Id: a-z 0-9 . _ -',1);

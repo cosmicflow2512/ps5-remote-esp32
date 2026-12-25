@@ -119,7 +119,7 @@ macro:other
 The device can start payloads that are installed in the [Payload Manager](https://github.com/itsPLK/ps5-payload-manager) on the console (0.6.5 or newer), directly or as a step of a macro. It only sends the request; the payload itself stays on the console and the Payload Manager keeps it up to date. TCP port 9021 does not have to be reachable from the network, only the Payload Manager's port 8084.
 
 1. Set the **Console IP address** (*Settings › Turn on*). Turn the console on, jailbreak it and start the Payload Manager.
-2. *Macros › Payloads › Load from PS5*. The list is stored on the device, so payloads can be chosen while the console is off. Load it again after installing something new.
+2. *Macros › Payloads › Load from PS5*. The list is stored on the device, so payloads can be chosen while the console is off. After that the device refreshes the list on its own while the Payload Manager is running: about 2 minutes after it has appeared, then every 15 minutes. Newly installed payloads are added, uninstalled ones disappear, also from Home Assistant; your settings per payload are kept. *Load from PS5* refreshes at once and also shows payloads again that you removed from the list.
 3. Per payload: **Show button** adds a button to the *Control* page and to Home Assistant, **Update before start** lets the Payload Manager install a newer version before every start. If the update fails, the installed version is started.
 4. In a macro: *+ Payload* in the editor. To keep the plain jailbreak macro, use *Copy* and add the payload to the copy.
 

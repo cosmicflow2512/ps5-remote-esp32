@@ -137,11 +137,15 @@ int  macro_count(void);
 #define PAYLOAD_REF_MAX  127
 #define PAYLOAD_SHOW     0x01   /* button on the Control page and in Home Assistant */
 #define PAYLOAD_UPDATE   0x02   /* let the Payload Manager update it before every start */
+#define PAYLOAD_HIDDEN   0x04   /* removed from the list by the user, still installed on the console */
+#define PAYLOAD_MANUAL   0x08   /* added by id, not reported by the console */
 #define PAYLOAD_WAIT_MACRO_MS   90000   /* in a macro the jailbreak may still be running */
 #define PAYLOAD_WAIT_DIRECT_MS  8000
 
 bool payload_ref_valid(const char *ref);
-int  payload_fetch(char *err, size_t errlen);    /* reads the list from the console; count or -1 */
+void payload_init(void);
+int  payload_fetch(bool automatic, char *err, size_t errlen);    /* reads the list from the console; count or -1 */
+void payload_auto_refresh(bool console_on);      /* called by the presence task */
 char *payload_list_json(void);                   /* stored list; caller frees with cJSON_free */
 void payload_each_shown(void (*cb)(const char *ref, const char *name, void *arg), void *arg);
 /* change (or add) a list entry; show/update: 0, 1 or -1 = leave as it is */

@@ -389,6 +389,7 @@ void app_main(void)
         strlcpy(s_activity, s_activity_rtc, sizeof(s_activity));
     }
 
+    payload_init();
     kb_init();
     net_init();
     app_set_status("idle");
