@@ -43,10 +43,18 @@ The tile stays after a restart and also works while the console is not jailbroke
 
 Then the macro:
 
-- Record it once from the "Press the PS button" screen: select the user, go to the far left with **Left** more often than needed (for example `left*10`), press **Enter** on the tile and wait until the autoloader is done.
+- Record it once from the "Press the PS button" screen: select the user, go to the tile, press **Enter** and wait until the autoloader is done.
 - In the macro editor tick **Turn on the console first** and record the jailbreak steps under **2. Steps**.
 - Under **3. If the console is already jailbroken** choose **Run these steps instead** and record what gets you to the home screen after rest mode (it shows "Press the PS button"; the keyboard connection gets past it, then e.g. Enter selects the user).
 - Set *Jailbreak check port* to a port that a payload you load keeps open (for example the port of a payload manager or ELF loader). Check it with `Test-NetConnection <console-ip> -Port <port>` (Windows) or `nc -zv <console-ip> <port>`: open after the jailbreak, closed after a plain restart.
+
+A complete macro that is in use with this tile. You can paste it into *Edit as text* in the editor:
+
+```
+wake, enter, wait:2000, enter, wait:2000, left, wait:1000, left, wait:1000, enter, wait:1000, waitjb:15000, wait:15000, esc, jailbroken:, enter, wait:3000, enter, wait:3000
+```
+
+It turns the console on, gets past the start screen and the user selection, goes two tiles to the left and opens the autoloader. Then it waits up to 15 seconds for the jailbreak, gives the payloads another 15 seconds and leaves with Esc. After `jailbroken:` come the short steps for a console that is already jailbroken. How often **Left** is needed and how long the waits are depends on your console.
 
 Result: off → turned on, logged in, jailbroken. Rest mode → woken up, jailbreak still active, so only the short steps run. Already on and jailbroken → the short steps run too (choose *Do nothing* if you prefer that).
 
