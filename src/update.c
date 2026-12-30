@@ -4,7 +4,7 @@
  *   <repo>/releases/latest                          -> <repo>/releases/tag/vX.Y.Z
  *   <repo>/releases/download/vX.Y.Z/firmware.bin    -> storage, or 404 while the build is still running
  *
- * Installing needs far more memory for TLS than is free next to Bluetooth. Like the wake, the
+ * Installing needs more memory than is free next to Bluetooth. Like the wake, the
  * request is stored in RTC memory and the chip restarts: that boot leaves Bluetooth and MQTT off,
  * downloads the firmware into the other OTA slot and restarts again, updated or not. */
 #include <stdio.h>
@@ -34,9 +34,10 @@
 #define FIRST_CHECK_S    60
 #define CHECK_EVERY_S    (24 * 3600)
 #define RETRY_S          3600
-#define TASK_STACK       9216
-#define CHECK_MIN_HEAP   (56 * 1024)     /* a TLS connection takes about 45 KB for a moment */
-#define CHECK_MIN_BLOCK  (17 * 1024)     /* its receive buffer is one block */
+#define CHECK_STACK      7168
+#define INSTALL_STACK    9216
+#define CHECK_MIN_HEAP   (38 * 1024)     /* stack and TLS take up to about 30 KB for a moment, Bluetooth needs the rest */
+#define CHECK_MIN_BLOCK  (12 * 1024)
 #define VER_LEN          16
 
 static const char *TAG = "update";
@@ -160,7 +161,7 @@ bool update_check(char *err, size_t errlen)
     size_t block = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
     s_checking = true;
     if (heap < CHECK_MIN_HEAP || block < CHECK_MIN_BLOCK ||
-        xTaskCreate(check_task, "update_check", TASK_STACK, NULL, 3, NULL) != pdPASS) {
+        xTaskCreate(check_task, "update_check", CHECK_STACK, NULL, 3, NULL) != pdPASS) {
         s_checking = false;
         s_next_us = esp_timer_get_time() + (int64_t)RETRY_S * 1000000;
         snprintf(s_error, sizeof(s_error), "not enough free memory to check (%u KB)", (unsigned)(heap / 1024));
@@ -302,7 +303,7 @@ bool update_boot_handler(void)
 void update_start(void)
 {
     if (s_installing) {
-        if (xTaskCreate(install_task, "update", TASK_STACK, NULL, 5, NULL) != pdPASS) esp_restart();
+        if (xTaskCreate(install_task, "update", INSTALL_STACK, NULL, 5, NULL) != pdPASS) esp_restart();
         return;
     }
     if (!s_rtc.report) return;

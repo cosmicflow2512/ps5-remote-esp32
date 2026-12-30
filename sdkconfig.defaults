@@ -26,3 +26,8 @@ CONFIG_ESP_MAIN_TASK_STACK_SIZE=6144
 
 # room for event handlers and the log hook
 CONFIG_ESP_SYSTEM_EVENT_TASK_STACK_SIZE=4096
+
+# TLS for the update check has to fit next to Bluetooth, where about 48 KB are free: buffers only
+# as large and as long as needed (about 20 KB at the peak instead of 42 KB)
+CONFIG_MBEDTLS_DYNAMIC_BUFFER=y
+# CONFIG_MBEDTLS_SSL_KEEP_PEER_CERTIFICATE is not set

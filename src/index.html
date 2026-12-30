@@ -1387,7 +1387,7 @@ function showUpdate(){const u=st.update;
  if(show){$('#newVer b').textContent='Version '+found+' is available';$('#newVer a').href=$('#fwNotes').href=notes;$('#fwInstall span').textContent='Install '+found}
  $('#fwCheck').disabled=u.checking||u.installing;
  $('#fwLatest').textContent=u.installing?'Installing '+(u.latest||'the latest version')+'… '+u.progress+' %. Keep the power connected.':u.checking?'Checking…':
-  found?'Version '+found+' is available. Installed: '+st.version+'.':u.error?'Could not check for updates: '+u.error+'.':
+  found?'Version '+found+' is available. Installed: '+st.version+'.':u.error&&webLatest?st.version+' is up to date. Checked by this browser, because the device could not: '+u.error+'.':u.error?'Could not check for updates: '+u.error+'.':
   u.checked_age_s<0?'Installed: '+st.version+'. Not checked yet.':st.version+' is up to date. Checked '+ago(u.checked_age_s)+'.';
  $('#pKb').hidden=u.installing;                              /* Bluetooth is off meanwhile */
  if(u.error&&!u.checking&&!u.latest)askGitHub()}
@@ -1395,7 +1395,7 @@ function showUpdate(){const u=st.update;
 async function askGitHub(){if(webAsked)return;webAsked=true;
  try{const r=await fetch('https://api.github.com/repos/'+REPO+'/releases/latest');if(!r.ok)return;const j=await r.json();
   if(/^v\d+\.\d+\.\d+$/.test(j.tag_name)&&j.assets.some(a=>a.name==='firmware.bin')){webLatest=j.tag_name.slice(1);showUpdate()}}catch(e){}}
-async function checkUpdate(){webAsked=false;webLatest='';try{await api('/api/update/check',{method:'POST',body:'x'});lastAction=Date.now()}catch(e){toast(e.message,1)}schedule(300)}
+async function checkUpdate(){webAsked=false;webLatest='';try{await api('/api/update/check',{method:'POST',body:'x'});lastAction=Date.now()}catch(e){/* the reason is in the status */}schedule(300)}
 async function installUpdate(){if(!confirm('Install the new firmware now? The device restarts and cannot be used for a minute or two. Keep the power connected.'))return;
  try{await api('/api/update/install',{method:'POST',body:'x'});lastAction=Date.now();restarting('Device restarting for the update…');setAct('run',restartNote);schedule(300)}catch(e){toast(e.message,1)}}
 async function loadUpdateMode(){try{$('#fwMode').value=(await api('/api/settings')).update_mode}catch(e){}}
