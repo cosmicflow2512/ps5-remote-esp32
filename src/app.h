@@ -53,6 +53,7 @@ typedef struct {
     char     mqtt_pass[64];
     char     ui_pass[33];                  /* web UI / HTTP API password (empty = no login) */
     char     mqtt_prefix[32];               /* Home Assistant discovery prefix */
+    uint8_t  update_mode;                   /* UPDATE_OFF, UPDATE_NOTIFY or UPDATE_AUTO */
 } settings_t;
 
 extern settings_t g_cfg;
@@ -205,6 +206,18 @@ const char *console_state_str(int s);
 const char *net_set_wifi(const char *ssid, const char *pass);   /* NULL = ok, else error text */
 bool net_wait_connected_ms(uint32_t ms);
 void net_wait_connected(void);
+
+/* ------------------------------------------------------- firmware updates */
+
+enum { UPDATE_OFF = 0, UPDATE_NOTIFY = 1, UPDATE_AUTO = 2 };   /* setting update_mode */
+
+bool update_boot_handler(void);              /* true: this boot only installs an update, without Bluetooth and MQTT */
+void update_start(void);                     /* starts that, or reports the result of the last one */
+bool update_running(void);
+void update_tick(void);                      /* called by the presence task */
+bool update_check(char *err, size_t errlen);     /* look for a new release in the background */
+bool update_install(char *err, size_t errlen);   /* restarts and installs the latest release */
+int  update_json(char *buf, size_t len);
 
 /* -------------------------------------------------------------------- web */
 

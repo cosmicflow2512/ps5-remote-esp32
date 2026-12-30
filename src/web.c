@@ -156,9 +156,9 @@ static esp_err_t h_index(httpd_req_t *req)
 
 static esp_err_t h_status(httpd_req_t *req)
 {
-    char *buf = malloc(1536);
+    char *buf = malloc(2048);
     if (!buf) return httpd_resp_send_500(req);
-    app_status_json(buf, 1536);
+    app_status_json(buf, 2048);
     esp_err_t r = send_json(req, "200 OK", buf);
     free(buf);
     return r;
@@ -544,6 +544,21 @@ static esp_err_t h_wifi(httpd_req_t *req)
     return ESP_OK;
 }
 
+/* POST /api/update/check     look for a new release; result in "update" of /api/status
+   POST /api/update/install   restart and install the latest release from GitHub */
+static esp_err_t h_update_check(httpd_req_t *req)
+{
+    char err[96];
+    return update_check(err, sizeof(err)) ? send_ok(req) : send_error(req, "503 Service Unavailable", err);
+}
+
+static esp_err_t h_update_install(httpd_req_t *req)
+{
+    char err[96];
+    if (!update_install(err, sizeof(err))) return send_error(req, "409 Conflict", err);
+    return send_json(req, "200 OK", "{\"ok\":true,\"restarting\":true}");
+}
+
 static esp_err_t h_ota(httpd_req_t *req)
 {
     const esp_partition_t *part = esp_ota_get_next_update_partition(NULL);
@@ -860,6 +875,8 @@ static esp_err_t auth_gate(httpd_req_t *req)
         httpd_resp_set_type(req, "application/json");
         return httpd_resp_sendstr(req, "{\"ok\":false,\"error\":\"login required\"}");
     }
+    /* Bluetooth is off and the flash is being written: only look, don't touch */
+    if (update_running() && req->method != HTTP_GET) return send_error(req, "409 Conflict", "firmware update in progress");
     esp_err_t (*h)(httpd_req_t *) = req->user_ctx;
     return h(req);
 }
@@ -908,6 +925,8 @@ void web_start(void)
         {.uri = "/api/reboot",        .method = HTTP_POST,   .handler = h_reboot},
         {.uri = "/api/wifi",          .method = HTTP_POST,   .handler = h_wifi},
         {.uri = "/api/ota",           .method = HTTP_POST,   .handler = h_ota},
+        {.uri = "/api/update/check",  .method = HTTP_POST,   .handler = h_update_check},
+        {.uri = "/api/update/install", .method = HTTP_POST,  .handler = h_update_install},
         {.uri = "/api/log",           .method = HTTP_GET,    .handler = h_log},
         {.uri = "/api/backup",        .method = HTTP_GET,    .handler = h_backup},
         {.uri = "/api/restore",       .method = HTTP_POST,   .handler = h_restore},

@@ -29,7 +29,7 @@ static const char *TAG = "ha";
 #define BIT_DISCOVERY  BIT0
 #define BIT_STATE      BIT1
 #define BIT_RESTART    BIT2
-#define BUF_LEN        1536
+#define BUF_LEN        2048
 
 static esp_mqtt_client_handle_t s_client;
 static EventGroupHandle_t s_ev;

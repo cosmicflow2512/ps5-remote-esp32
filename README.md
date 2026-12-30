@@ -107,6 +107,15 @@ By default the router assigns the device's address (DHCP). For a network without
 - If it cannot be reached any more, hold **BOOT** for 5 s and set it up again. Macros and all other settings are kept.
 - The address is stored with the Wi-Fi settings: it is not part of a backup, and restoring one does not change it.
 
+### Firmware updates
+
+The device asks GitHub once a day (first about a minute after the start) for the latest release of this project. If there is a newer one, the web UI shows a notice with *Update now*. *Device › Firmware* checks and installs at any time and has three modes: **Do not check**, **Check daily and show a notice** (default) and **Check daily and install automatically**.
+
+- For the download the device restarts with Bluetooth and MQTT off, because the encrypted connection needs their memory. The web UI shows the progress. Then it restarts again with the new version. Settings, macros and the pairing are kept.
+- If the download fails, the installed version stays and the reason is shown. A version that failed is not installed automatically again until the device loses power; *Update now* still works.
+- Automatic updates wait until the device is idle, the keyboard is disconnected and the console is not on. Without a console IP address the device cannot tell whether the console is on.
+- `firmware.bin` can still be uploaded by hand, also an older version. This is also how you get from 1.2.0 or older to the first version with this function.
+
 ## Backup, sharing and restore
 
 - **Backup:** *Device › Backup & restore* downloads a JSON file with all macros, the quick starts and the payload list, and/or the settings. Passwords (MQTT, web UI) and Wi-Fi credentials are never part of it.
@@ -208,6 +217,8 @@ MQTT topics: `ps5remote/<id>/state`, `…/settings`, `…/macro_steps`, commands
 | POST | `/api/pair`, `/api/unpair`, `/api/connect`, `/api/disconnect` | keyboard |
 | POST | `/api/wifi` | `ssid=…&password=…` and/or `ip_mode=static&ip=…&mask=…&gateway=…&dns=…` or `ip_mode=dhcp`, restarts. `mask`, `gateway` and `dns` are optional. `/api/settings` shows the address as `sta_ip`, `sta_mask`, `sta_gw` and `sta_dns` (read only) |
 | POST | `/api/ota` | body = firmware.bin |
+| POST | `/api/update/check` | look for a new release in the background; the result is `update` in `/api/status` |
+| POST | `/api/update/install` | restart and install the latest release from GitHub. Setting `update_mode`: 0 = do not check, 1 = notice, 2 = automatic |
 | POST | `/api/reboot` | restart |
 | GET | `/api/backup?macros=1&settings=1` | backup JSON (no passwords, no Wi-Fi) |
 | POST | `/api/restore?mode=merge\|replace` | restore a backup or a single shared macro (`&name=` renames it) |

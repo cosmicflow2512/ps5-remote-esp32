@@ -2,6 +2,14 @@
 
 All notable changes to this project. Versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+### Added
+
+- **Firmware updates from GitHub:** the device checks once a day for a new release. The web UI then shows a notice with *Update now*, and *Device › Firmware* can check and install at any time. It can also install new versions automatically, or not check at all.
+- **GitHub link** at the top right of the web UI.
+- **HTTP API:** `/api/update/check`, `/api/update/install`, `update` in `/api/status` and the setting `update_mode`.
+
 ## 1.2.0 - 2026-12-30
 
 ### Added

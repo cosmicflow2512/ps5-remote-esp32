@@ -94,7 +94,7 @@ int net_rssi(void)
 static void services_task(void *arg)
 {
     web_start();
-    ha_mqtt_start();
+    if (!update_running()) ha_mqtt_start();
     vTaskDelete(NULL);
 }
 
@@ -263,6 +263,7 @@ static void presence_task(void *arg)
             app_notify();
         }
         payload_auto_refresh(st == CONSOLE_ON);
+        update_tick();
         vTaskDelay(pdMS_TO_TICKS(PRESENCE_MS));
     }
 }
@@ -393,5 +394,5 @@ void net_init(void)
     ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &wc));
     ESP_ERROR_CHECK(esp_wifi_start());
     esp_wifi_set_ps(WIFI_PS_MIN_MODEM);
-    xTaskCreate(presence_task, "presence", 6144, NULL, 3, NULL);
+    if (!update_running()) xTaskCreate(presence_task, "presence", 6144, NULL, 3, NULL);
 }

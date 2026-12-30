@@ -214,6 +214,15 @@ header h1{display:flex;align-items:center;gap:10px;font-size:21px;letter-spacing
 h1 .ico{width:32px;height:32px;color:#729dff;stroke-width:1.7}
 header .links{order:2;gap:14px;color:#bbcae3;height:44px;margin-left:26px}
 .links svg:last-child{color:#7ea8ff}
+.gh{order:3;display:grid;place-items:center;width:34px;height:44px;color:#bbcae3}
+.gh:hover{color:white}
+.gh svg{width:22px;height:22px;display:block}
+#newVer{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;margin:0 0 14px;padding:10px 12px 10px 16px;border:1px solid #37537f;border-radius:12px;background:#18233a;font-size:14px;color:#dbe7ff}
+#newVer b{flex:1 1 110px;font-weight:570}
+#newVer a,#fwNotes{color:#9fc0ff}
+#newVer button{min-height:36px;padding:7px 14px;border:0;border-radius:9px;background:#386bff;color:#fff;font-size:14px;font-weight:570}
+#firmware .fields+.hint{margin-top:10px}
+#fwLatest{color:#d7dfed!important;font-size:14px!important}
 nav{display:flex;align-self:stretch;gap:clamp(20px,3vw,39px);margin-left:auto;padding:0;overflow-x:auto}
 nav button[data-t]{height:100%;position:relative;font-size:14px;font-weight:550;color:var(--muted);border-radius:0}
 nav button[data-t].on{color:white}
@@ -283,6 +292,8 @@ summary::-webkit-details-marker{display:none}
  header h1{font-size:19px;gap:8px}
  header .links{order:0;margin-left:auto;gap:12px}
  header .links .ico{width:19px}
+ .gh{order:0;width:28px}
+ .gh svg{width:20px;height:20px}
  h1 .ico{width:28px}
  nav{width:100%;justify-content:space-between;gap:5px;height:46px}
  nav button[data-t]{font-size:14px}
@@ -548,6 +559,7 @@ label.opt{margin:0 0 12px}
 <header>
   <h1><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 5.5h11c3 0 4 5 5 10 .8 4.7-2.6 5.2-5 2l-1.6-2h-8l-1.6 2c-2.5 3.2-5.8 2.7-5-2 1-5 2-10 5.2-10ZM7.4 8.5v4m-2-2h4m6.3 1h.35m2.1-2.4h.3"/></svg> PS5 Remote <span id="ver"></span></h1>
   <button class="links" aria-label="Connection details" onclick="showLinks()"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8a15 15 0 0 1 20 0M5.5 11.6a10 10 0 0 1 13 0M9 15a5 5 0 0 1 6 0M11.9 18.6h.2"/></svg> <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 17l12-10-6-5v20l6-5L6 7"/></svg></button>
+  <a class="gh" href="https://github.com/cosmicflow2512/ps5-remote-esp32" target="_blank" rel="noopener" aria-label="Project on GitHub" title="Project on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg></a>
   <nav>
     <button class="on" data-t="control">Control</button>
     <button data-t="macros">Macros</button>
@@ -562,6 +574,7 @@ label.opt{margin:0 0 12px}
  <span id="pStatus"></span><span id="pKb"></span><span id="pPs"></span>
  <span id="pJb" hidden></span><span id="pMq"></span>
 </div>
+<div id="newVer" role="status" hidden><b></b><a target="_blank" rel="noopener">What's new</a><button onclick="installUpdate()">Update now</button></div>
 <div id="actbar" class="act" role="status"><span class="ic"></span><span id="actText"></span></div>
 <aside id="tray" hidden><div class="heading"><b>Connections</b><button onclick="this.closest('aside').hidden=true">Close</button></div><p id="info"></p><button onclick="toggleLink()" id="trayLink">Connect</button></aside>
 <section id="control" class="on">
@@ -705,9 +718,12 @@ label.opt{margin:0 0 12px}
  <details class="block" id="firmware">
   <summary><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v14H5zM9 9h6v6H9zM8 2v3m8-3v3M8 19v3m8-3v3M2 8h3m-3 8h3M19 8h3m-3 8h3"/></svg> Firmware <small id="fwVersion">—</small><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg></summary>
   <div class="inside">
-   <p>Choose firmware.bin for this device. Keep power connected throughout the update.</p>
-   <input type="file" id="fw" accept=".bin" aria-label="Firmware file">
-   <div class="actions"><button class="primary" id="update" onclick="ota()"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4"/></svg> Update</button><button onclick="act('/api/reboot')"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8"/></svg> Restart</button></div>
+   <p id="fwLatest" role="status"></p>
+   <div class="actions"><button class="primary" id="fwInstall" onclick="installUpdate()" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg> <span></span></button><button id="fwCheck" onclick="checkUpdate()"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8"/></svg> Check for updates</button><a id="fwNotes" target="_blank" rel="noopener" hidden>What's new</a></div>
+   <div class="fields"><label class="wide">New versions<select id="fwMode" onchange="saveUpdateMode()"><option value="0">Do not check</option><option value="1">Check daily and show a notice</option><option value="2">Check daily and install automatically</option></select></label></div>
+   <p class="hint">The device asks GitHub for the latest release and downloads it from there. An update takes about a minute or two and restarts the device; settings, macros and the pairing are kept. Automatic updates wait until the device is idle and the console is not on.</p>
+   <div class="split"><label for="fw">Install from a file (firmware.bin)</label><input type="file" id="fw" accept=".bin"></div>
+   <div class="actions"><button id="update" onclick="ota()"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4"/></svg> Install file</button><button onclick="act('/api/reboot')"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v10M6.3 5.2a9 9 0 1 0 11.4 0"/></svg> Restart device</button></div>
    <progress id="fwProgress" value="0" max="100" hidden></progress><div id="updateStatus" role="status" class="hint"></div>
   </div>
  </details>
@@ -778,14 +794,14 @@ function openTab(n){
  document.querySelectorAll('main>section').forEach(el=>el.classList.toggle('on',el.id===n));
  if(n==='settings'&&!draft)loadSettings();
  if(n==='logtab')logPoll();
- if(n==='device'&&!netDraft)loadNet();
+ if(n==='device'){if(!netDraft)loadNet();loadUpdateMode()}
 
  if(n==='macros'||n==='control')loadMacros();
  window.scrollTo(0,0)
 }
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>openTab(b.dataset.t));
 function pill(id,cls,txt){const e=$(id);e.className=({ok:'good',warn:'pending',bad:'missing'})[cls]||'';e.textContent=txt}
-async function poll(){try{st=await api('/api/status');showAct();markRunning();
+async function poll(){try{st=await api('/api/status');showAct();markRunning();showUpdate();
  pill('#pStatus',st.last_error?'warn':'ok',st.status);
  const k=st.keyboard;pill('#pKb',k.connected?'ok':(k.paired?'':'bad'),k.pairing?'pairing…':k.connected?'keyboard connected':k.paired?'keyboard idle':'keyboard not paired');
  pill('#pPs',st.console=='on'?'ok':st.console=='standby'?'warn':'','console '+(st.console=='unknown'?'?':st.console));
@@ -1355,6 +1371,35 @@ let logBusy=false;async function logPoll(){if(paused||logBusy)return;logBusy=tru
 setInterval(()=>{if($('#logtab').classList.contains('on'))logPoll()},1500);
 async function logClear(){try{await api('/api/log/clear',{method:'POST',body:'x'});logText='';$('#eventCount').textContent='';$('#log').innerHTML=''}catch(e){toast(e.message,1)}}
 function logSave(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([logText],{type:'text/plain'}));a.download='ps5-remote-log.txt';a.click()}
+
+/* ---------------- firmware updates ---------------- */
+const REPO='cosmicflow2512/ps5-remote-esp32';
+let pageVersion='',webLatest='',webAsked=false;
+function isNewer(v){const a=v.split('.').map(Number),b=st.version.split('.').map(Number);for(let i=0;i<3;i++)if(a[i]!==b[i])return a[i]>b[i];return false}
+function ago(s){return s<90?'just now':s<5400?Math.round(s/60)+' min ago':s<129600?Math.round(s/3600)+' h ago':Math.round(s/86400)+' days ago'}
+function showUpdate(){const u=st.update;
+ /* this page belongs to the firmware: load it again after an update, unless something is being edited */
+ if(!pageVersion)pageVersion=st.version;
+ else if(pageVersion!==st.version&&!draft&&!netDraft&&quickId===null&&$('#editor').style.display==='none')return location.reload();
+ const found=u.available?u.latest:webLatest&&isNewer(webLatest)?webLatest:'',show=found&&!u.installing&&st.status!=='updating';
+ const notes='https://github.com/'+REPO+'/releases/tag/v'+found;
+ $('#newVer').hidden=!show;$('#fwInstall').hidden=$('#fwNotes').hidden=!show;
+ if(show){$('#newVer b').textContent='Version '+found+' is available';$('#newVer a').href=$('#fwNotes').href=notes;$('#fwInstall span').textContent='Install '+found}
+ $('#fwCheck').disabled=u.checking||u.installing;
+ $('#fwLatest').textContent=u.installing?'Installing '+(u.latest||'the latest version')+'… '+u.progress+' %. Keep the power connected.':u.checking?'Checking…':
+  found?'Version '+found+' is available. Installed: '+st.version+'.':u.error?'Could not check for updates: '+u.error+'.':
+  u.checked_age_s<0?'Installed: '+st.version+'. Not checked yet.':st.version+' is up to date. Checked '+ago(u.checked_age_s)+'.';
+ $('#pKb').hidden=u.installing;                              /* Bluetooth is off meanwhile */
+ if(u.error&&!u.checking&&!u.latest)askGitHub()}
+/* the device could not check (not enough memory, for example): this browser can */
+async function askGitHub(){if(webAsked)return;webAsked=true;
+ try{const r=await fetch('https://api.github.com/repos/'+REPO+'/releases/latest');if(!r.ok)return;const j=await r.json();
+  if(/^v\d+\.\d+\.\d+$/.test(j.tag_name)&&j.assets.some(a=>a.name==='firmware.bin')){webLatest=j.tag_name.slice(1);showUpdate()}}catch(e){}}
+async function checkUpdate(){webAsked=false;webLatest='';try{await api('/api/update/check',{method:'POST',body:'x'});lastAction=Date.now()}catch(e){toast(e.message,1)}schedule(300)}
+async function installUpdate(){if(!confirm('Install the new firmware now? The device restarts and cannot be used for a minute or two. Keep the power connected.'))return;
+ try{await api('/api/update/install',{method:'POST',body:'x'});lastAction=Date.now();restarting('Device restarting for the update…');setAct('run',restartNote);schedule(300)}catch(e){toast(e.message,1)}}
+async function loadUpdateMode(){try{$('#fwMode').value=(await api('/api/settings')).update_mode}catch(e){}}
+async function saveUpdateMode(){try{await api('/api/settings',{method:'POST',body:'update_mode='+$('#fwMode').value});toast('Saved')}catch(e){toast(e.message,1);loadUpdateMode()}}
 
 /* ---------------- device ---------------- */
 let netDraft=false;

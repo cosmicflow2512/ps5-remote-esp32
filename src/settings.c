@@ -64,6 +64,7 @@ static const field_t FIELDS[] = {
     S(mqtt_pass, V_NONE, true),
     S(mqtt_prefix, V_NONE, false),
     S(ui_pass, V_NONE, true),
+    N(update_mode, F_U8, UPDATE_OFF, UPDATE_AUTO),
 };
 #define NFIELDS (sizeof(FIELDS) / sizeof(FIELDS[0]))
 
@@ -80,6 +81,7 @@ static void set_defaults(void)
     g_cfg.idle_ms = 8000;
     g_cfg.timing_scale = 100;
     g_cfg.connect_attempts = 10;
+    g_cfg.update_mode = UPDATE_NOTIFY;
     strlcpy(g_cfg.hostname, "ps5-remote", sizeof(g_cfg.hostname));
     strlcpy(g_cfg.bt_name, "PS5 Remote Keyboard", sizeof(g_cfg.bt_name));
     strlcpy(g_cfg.mqtt_prefix, "homeassistant", sizeof(g_cfg.mqtt_prefix));

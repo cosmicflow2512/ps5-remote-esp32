@@ -143,7 +143,8 @@ int app_status_json(char *buf, size_t len)
     if (paired) bda_to_str(h, host, sizeof(host));
     xSemaphoreTake(s_lock, portMAX_DELAY);
     json_escape(s_error, err, sizeof(err));
-    char info[200], act[200];
+    char info[200], act[200], upd[320];
+    update_json(upd, sizeof(upd));
     json_escape(s_info, info, sizeof(info));
     json_escape(s_activity, act, sizeof(act));
     uint32_t act_age = (uint32_t)((esp_timer_get_time() - s_activity_us) / 1000000);
@@ -163,13 +164,13 @@ int app_status_json(char *buf, size_t len)
         "\"recording\":%s,\"queue\":%d,\"protocol\":\"%s\",\"sequences\":%" PRIu32 "},"
         "\"macros\":\"%s\",\"selected_macro\":\"%s\","
         "\"wifi\":{\"ip\":\"%s\",\"ssid\":\"%s\",\"rssi\":%d,\"setup_mode\":%s},\"mqtt\":%s,"
-        "\"uptime_s\":%" PRIu32 ",\"free_heap\":%" PRIu32 "}",
+        "\"update\":%s,\"uptime_s\":%" PRIu32 ",\"free_heap\":%" PRIu32 "}",
         status, err, info, act, act_age, wake, on < 0 ? "null" : (on ? "true" : "false"), console_state_str(console_state()),
         console_jailbroken() < 0 ? "null" : (console_jailbroken() ? "true" : "false"),
         paired ? "true" : "false", host, kb_connected() ? "true" : "false", kb_busy() ? "true" : "false",
         kb_pairing() ? "true" : "false", kb_recording() ? "true" : "false", kb_queue_len(), kb_protocol(),
         kb_sequences_done(), macros, sel, net_ip(), ssid, net_rssi(), net_ap_mode() ? "true" : "false",
-        ha_mqtt_connected() ? "true" : "false",
+        ha_mqtt_connected() ? "true" : "false", upd,
         (uint32_t)(esp_timer_get_time() / 1000000), (uint32_t)esp_get_free_heap_size());
 }
 
@@ -402,11 +403,14 @@ void app_main(void)
         strlcpy(s_activity, s_activity_rtc, sizeof(s_activity));
     }
 
+    bool updating = !then_macro && update_boot_handler();
+
     payload_init();
     quick_init();
-    kb_init();
+    if (!updating) kb_init();                /* its memory is needed for the download */
     net_init();
-    app_set_status("idle");
+    if (!updating) app_set_status("idle");
+    update_start();
 
     if (!then_macro) quick_pending_clear();
     if (then_macro) xTaskCreate(routine_task, "routine", 8192, NULL, 4, NULL);
