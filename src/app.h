@@ -12,7 +12,7 @@
 #include <stdint.h>
 
 #define FW_NAME     "ps5-remote"
-#define FW_VERSION  "1.2.0"
+#define FW_VERSION  "1.3.0"
 
 #define MACRO_NAME_MAX   15     /* NVS key limit */
 #define SEQ_MAX_LEN      1024
