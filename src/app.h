@@ -12,7 +12,7 @@
 #include <stdint.h>
 
 #define FW_NAME     "ps5-remote"
-#define FW_VERSION  "1.1.0"
+#define FW_VERSION  "1.2.0"
 
 #define MACRO_NAME_MAX   15     /* NVS key limit */
 #define SEQ_MAX_LEN      1024
@@ -42,6 +42,11 @@ typedef struct {
     /* device */
     char     hostname[32];
     char     bt_name[32];
+    /* fixed IPv4 address in the Wi-Fi network; sta_ip empty = DHCP. Set together, see settings_set_address() */
+    char     sta_ip[IP_STR_LEN];
+    char     sta_mask[IP_STR_LEN];
+    char     sta_gw[IP_STR_LEN];            /* optional */
+    char     sta_dns[IP_STR_LEN];           /* optional, empty = gateway */
     /* MQTT / Home Assistant */
     char     mqtt_uri[96];
     char     mqtt_user[48];
@@ -56,6 +61,9 @@ void settings_load(void);
 bool settings_save(void);
 /* set one field by key from a string; validates. Does not save. */
 bool settings_set(const char *key, const char *value, char *err, size_t errlen);
+/* The device's own IPv4 address: checks the four values together. ip "" = DHCP, mask "" = 255.255.255.0. Does not save. */
+bool settings_set_address(const char *ip, const char *mask, const char *gw, const char *dns, char *err, size_t errlen);
+bool settings_save_address(void);            /* stores only these four values */
 /* JSON object with all settings (secrets replaced by "has_..." flags) */
 int  settings_json(char *buf, size_t len);
 bool settings_get_str(const char *key, char *out, size_t len);

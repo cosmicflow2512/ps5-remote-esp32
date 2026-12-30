@@ -869,7 +869,8 @@ void factory_reset(bool keep_wifi)
             nvs_close(h);
         }
     }
-    if (!keep_wifi) esp_wifi_restore();
+    if (keep_wifi) settings_save_address();      /* belongs to the Wi-Fi settings */
+    else esp_wifi_restore();
     restart_later(800);
 }
 

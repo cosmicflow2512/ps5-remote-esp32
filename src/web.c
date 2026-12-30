@@ -492,22 +492,53 @@ static esp_err_t h_reboot(httpd_req_t *req)
     return ESP_OK;
 }
 
+/* form value of an address: "" if missing, false if too long */
+static bool form_ip(const char *body, const char *key, char out[48])
+{
+    out[0] = 0;
+    esp_err_t e = httpd_query_key_value(body, key, out, 48);
+    if (e == ESP_ERR_HTTPD_RESULT_TRUNC) return false;
+    if (e != ESP_OK) { out[0] = 0; return true; }
+    url_decode(out);
+    char *s = out + strspn(out, " \t");
+    memmove(out, s, strlen(s) + 1);
+    out[strcspn(out, " \t")] = 0;
+    return true;
+}
+
+/* POST /api/wifi  body: ssid=&password= and/or ip_mode=dhcp|static&ip=&mask=&gateway=&dns=
+   Without ssid the stored network is kept, without ip_mode the stored address. */
 static esp_err_t h_wifi(httpd_req_t *req)
 {
-    char *body = read_body(req, 512);
+    char *body = read_body(req, 768);
     if (!body) return send_error(req, "400 Bad Request", "send ssid and password as form data");
+    char mode[8] = "", ip[48], mask[48], gw[48], dns[48], err[96];
+    bool has_mode = httpd_query_key_value(body, "ip_mode", mode, sizeof(mode)) != ESP_ERR_NOT_FOUND;
+    bool fixed = !strcmp(mode, "static");
+    bool fits = form_ip(body, "ip", ip) && form_ip(body, "mask", mask) && form_ip(body, "gateway", gw) && form_ip(body, "dns", dns);
     /* URL-encoded: up to 3 bytes per character */
     char ssid[32 * 3 + 1] = "", pass[64 * 3 + 1] = "";
     esp_err_t e1 = httpd_query_key_value(body, "ssid", ssid, sizeof(ssid));
     esp_err_t e2 = httpd_query_key_value(body, "password", pass, sizeof(pass));
     free(body);
-    if (e1 != ESP_OK) return send_error(req, "400 Bad Request", e1 == ESP_ERR_HTTPD_RESULT_TRUNC ? "SSID too long" : "ssid missing");
+    if (e1 == ESP_ERR_HTTPD_RESULT_TRUNC) return send_error(req, "400 Bad Request", "SSID too long");
+    if (e1 != ESP_OK) ssid[0] = 0;
+    bool keep_net = !ssid[0] && has_mode && !net_ap_mode();     /* only the address changes */
+    if (!ssid[0] && !keep_net) return send_error(req, "400 Bad Request", "ssid missing");
+    if (has_mode && !fixed && strcmp(mode, "dhcp")) return send_error(req, "400 Bad Request", "ip_mode: dhcp or static");
+    if (fixed && (!fits || !ip[0])) return send_error(req, "400 Bad Request", "IP address: expected e.g. 192.168.1.50");
     if (e2 == ESP_ERR_HTTPD_RESULT_TRUNC) return send_error(req, "400 Bad Request", "password too long");
     if (e2 != ESP_OK) pass[0] = 0;
     url_decode(ssid);
     url_decode(pass);
-    const char *werr = net_set_wifi(ssid, pass);
-    if (werr) return send_error(req, "400 Bad Request", werr);
+    settings_t before = g_cfg;
+    if (has_mode && !settings_set_address(fixed ? ip : "", mask, gw, dns, err, sizeof(err))) return send_error(req, "400 Bad Request", err);
+    const char *werr = keep_net ? NULL : net_set_wifi(ssid, pass);
+    if (werr) { g_cfg = before; return send_error(req, "400 Bad Request", werr); }
+    if (has_mode && !settings_save_address()) {
+        g_cfg = before;
+        return send_error(req, "500 Internal Server Error", "could not save the IP address");
+    }
     send_json(req, "200 OK", "{\"ok\":true,\"restarting\":true}");
     restart_later(800);
     return ESP_OK;
@@ -625,11 +656,12 @@ static esp_err_t h_backup(httpd_req_t *req)
             cJSON *set = cJSON_Parse(buf);
             free(buf);
             if (set) {
-                /* has_<secret> flags say nothing useful in a backup */
+                /* has_<secret> flags say nothing useful in a backup; the device's own address belongs to
+                   Wi-Fi, which is not part of it (a second device must not get the same one) */
                 cJSON *it = set->child;
                 while (it) {
                     cJSON *next = it->next;
-                    if (strncmp(it->string, "has_", 4) == 0) cJSON_DeleteItemFromObject(set, it->string);
+                    if (strncmp(it->string, "has_", 4) == 0 || strncmp(it->string, "sta_", 4) == 0) cJSON_DeleteItemFromObject(set, it->string);
                     it = next;
                 }
                 cJSON_AddItemToObject(root, "settings", set);
@@ -746,7 +778,7 @@ static esp_err_t h_restore(httpd_req_t *req)
             const cJSON *v;
             cJSON_ArrayForEach(v, set) {
                 const char *k = v->string;
-                if (!k || !strncmp(k, "has_", 4) || !strcmp(k, "mqtt_pass") || !strcmp(k, "ui_pass")) continue;
+                if (!k || !strncmp(k, "has_", 4) || !strncmp(k, "sta_", 4) || !strcmp(k, "mqtt_pass") || !strcmp(k, "ui_pass")) continue;
                 char val[128];
                 if (cJSON_IsString(v)) strlcpy(val, v->valuestring, sizeof(val));
                 else if (cJSON_IsNumber(v)) snprintf(val, sizeof(val), "%.0f", v->valuedouble);

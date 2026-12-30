@@ -376,6 +376,8 @@ button:focus-visible,summary:focus-visible{outline-offset:1px}
 .fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px 20px}
 .fields label,.split label{color:#c3cee0;display:flex;flex-direction:column;justify-content:end;gap:6px;font-size:13px;font-weight:500;margin:0}
 .fields label.wide{grid-column:1/-1}
+#ipBox{margin-top:15px}#wireless p.hint{margin:12px 0}
+#wireless form>button{margin-top:15px}#wireless p.hint:not([hidden])~button{margin-top:0}
 .fields input,.fields select,.inner input[type=file]{font:400 15px/1.4 system-ui;padding:10px 12px;border:1px solid #303a4d;border-radius:9px;background:#10141d;color:white}
 .fields label .inline{display:flex;align-items:center;position:relative}
 .fields .inline input{padding-right:45px}
@@ -691,8 +693,12 @@ label.opt{margin:0 0 12px}
  <details class="block" id="wireless">
   <summary><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8a15 15 0 0 1 20 0M5.5 11.6a10 10 0 0 1 13 0M9 15a5 5 0 0 1 6 0M11.9 18.6h.2"/></svg> Wi-Fi <small id="ssidName"></small><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg></summary>
   <form class="inside" onsubmit="event.preventDefault();saveWifi()" autocomplete="off">
-   <p>Holding the BOOT button for 5 s forgets Wi-Fi and opens the setup access point.</p>
-   <div class="fields"><label>SSID<input id="wSsid" required maxlength="32"></label><label>Password<input type="password" id="wPass" placeholder="" autocomplete="new-password"></label></div>
+   <p>Holding the BOOT button for 5 s forgets Wi-Fi and the fixed IP address and opens the setup access point. <span id="wKeep" hidden>To change only the IP address, leave SSID and password empty.</span></p>
+   <div class="fields"><label>SSID<input id="wSsid" required maxlength="32"></label><label>Password<input type="password" id="wPass" placeholder="" autocomplete="new-password"></label>
+    <label class="wide">IP address of this device<select id="ipMode" onchange="netDraft=true;ipFields()"><option value="dhcp">Automatic (DHCP)</option><option value="static">Fixed</option></select></label></div>
+   <div class="fields" id="ipBox" hidden oninput="netDraft=true"><label>IP address<input id="ipAddr" inputmode="decimal" maxlength="15" placeholder="192.168.1.50"></label><label>Subnet mask<input id="ipMask" inputmode="decimal" maxlength="15" placeholder="255.255.255.0"></label><label>Gateway (optional)<input id="ipGw" inputmode="decimal" maxlength="15" placeholder="192.168.1.1"></label><label>DNS server (optional)<input id="ipDns" inputmode="decimal" maxlength="15" placeholder="same as gateway"></label></div>
+   <p class="hint" id="ipHint" hidden>Choose an address that no other device uses and that the router does not hand out itself.</p>
+   <p class="hint" id="ipNext" role="status" hidden></p>
    <button class="primary"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8a15 15 0 0 1 20 0M5.5 11.6a10 10 0 0 1 13 0M9 15a5 5 0 0 1 6 0M11.9 18.6h.2"/></svg> Save and restart</button>
   </form>
  </details>
@@ -772,6 +778,7 @@ function openTab(n){
  document.querySelectorAll('main>section').forEach(el=>el.classList.toggle('on',el.id===n));
  if(n==='settings'&&!draft)loadSettings();
  if(n==='logtab')logPoll();
+ if(n==='device'&&!netDraft)loadNet();
 
  if(n==='macros'||n==='control')loadMacros();
  window.scrollTo(0,0)
@@ -797,7 +804,7 @@ async function poll(){try{st=await api('/api/status');showAct();markRunning();
  $('#fwVersion').textContent=st.version;
  $('#deviceState').textContent=st.wifi.setup_mode?'Setup':'Online';
  $('#ssidName').textContent=st.wifi.setup_mode?'Setup AP'+(st.wifi.ssid?' '+st.wifi.ssid:''):st.wifi.ssid||'—';
- if(!st.wifi.setup_mode)$('#wSsid').placeholder=st.wifi.ssid||'';
+ if(!st.wifi.setup_mode){$('#wSsid').placeholder=st.wifi.ssid||'';$('#wSsid').required=!st.wifi.ssid;$('#wKeep').hidden=!st.wifi.ssid}
  $('#ip').textContent=st.wifi.ip;
  $('#ver').textContent='v'+st.version;
  $('#info').textContent=st.name+' '+st.version+' · IP '+st.wifi.ip+' · RSSI '+st.wifi.rssi+' dBm · host '+(k.host||'-')+' · up '+st.uptime_s+' s · heap '+st.free_heap;
@@ -1350,8 +1357,14 @@ async function logClear(){try{await api('/api/log/clear',{method:'POST',body:'x'
 function logSave(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([logText],{type:'text/plain'}));a.download='ps5-remote-log.txt';a.click()}
 
 /* ---------------- device ---------------- */
-async function saveWifi(){const b=new URLSearchParams({ssid:$('#wSsid').value,password:$('#wPass').value}).toString();
- try{await api('/api/wifi',{method:'POST',body:b});restarting('Device restarting…');toast('Saved, restarting…')}catch(e){toast(e.message,1)}}
+let netDraft=false;
+function ipFields(){const on=$('#ipMode').value==='static';$('#ipBox').hidden=$('#ipHint').hidden=!on;$('#ipAddr').required=on;if(on&&!$('#ipMask').value)$('#ipMask').value='255.255.255.0'}
+async function loadNet(){try{const s=await api('/api/settings');if(netDraft)return;$('#ipMode').value=s.sta_ip?'static':'dhcp';$('#ipAddr').value=s.sta_ip||'';$('#ipMask').value=s.sta_mask||'';$('#ipGw').value=s.sta_gw||'';$('#ipDns').value=s.sta_dns||'';ipFields()}catch(e){}}
+async function saveWifi(){const ssid=$('#wSsid').value,fixed=$('#ipMode').value==='static',ip=$('#ipAddr').value.trim();
+ if(!ssid&&$('#wPass').value)return toast('Enter the SSID as well to change the password',1);
+ const b=new URLSearchParams({...(ssid?{ssid,password:$('#wPass').value}:{}),ip_mode:$('#ipMode').value,...(fixed?{ip,mask:$('#ipMask').value.trim(),gateway:$('#ipGw').value.trim(),dns:$('#ipDns').value.trim()}:{})}).toString();
+ try{await api('/api/wifi',{method:'POST',body:b});netDraft=false;restarting('Device restarting…');toast('Saved, restarting…');
+  const n=$('#ipNext');n.hidden=false;n.innerHTML=fixed?`After the restart the device is at <a href="http://${esc(ip)}/">http://${esc(ip)}/</a>`:'After the restart the router assigns the address. It may be a different one.'}catch(e){toast(e.message,1)}}
 async function ota(){const f=$('#fw').files[0];if(!f)return toast('Choose firmware.bin',1);toast('Uploading…');$('#update').disabled=true;$('#fwProgress').hidden=false;$('#fwProgress').removeAttribute('value');
  try{await api('/api/ota',{method:'POST',body:f});restarting('Device restarting with the new firmware…');toast('Updated, restarting…')}catch(e){toast(e.message,1)}finally{$('#update').disabled=false;$('#fwProgress').hidden=true}}
 </script>

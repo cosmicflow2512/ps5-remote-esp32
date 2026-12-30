@@ -2,6 +2,17 @@
 
 All notable changes to this project. Versions follow [Semantic Versioning](https://semver.org).
 
+## 1.2.0 - unreleased
+
+### Added
+
+- **Fixed IP address:** *Device › Wi-Fi* can use a fixed IPv4 address (address, subnet mask, optional gateway and DNS server) instead of DHCP, also during the first setup ([#2](https://github.com/cosmicflow2512/ps5-remote-esp32/issues/2)). DHCP stays the default. Holding BOOT for 5 s also removes the fixed address.
+- **HTTP API:** `/api/wifi` accepts `ip_mode`, `ip`, `mask`, `gateway` and `dns`.
+
+### Changed
+
+- *Device › Wi-Fi*: the SSID can stay empty to keep the network and change only the address.
+
 ## 1.1.0 - 2026-12-25
 
 ### Added

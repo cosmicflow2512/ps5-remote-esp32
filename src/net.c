@@ -279,8 +279,11 @@ static void button_task(void *arg)
         if (gpio_get_level(BOOT_BUTTON) == 0) {
             held += 100;
             if (held == 5000) {
-                ESP_LOGW(TAG, "BOOT held 5 s: forgetting Wi-Fi, restarting into setup mode");
+                ESP_LOGW(TAG, "BOOT held 5 s: forgetting Wi-Fi and IP address, restarting into setup mode");
                 esp_wifi_restore();
+                char err[8];
+                settings_set_address("", "", "", "", err, sizeof(err));   /* back to DHCP */
+                settings_save_address();
                 restart_later(500);
             }
         } else {
@@ -314,6 +317,31 @@ const char *net_set_wifi(const char *ssid, const char *pass)
     return NULL;
 }
 
+/* Fixed address instead of DHCP. Set before the start: ESP-IDF applies it on every connect and reports GOT_IP. */
+static void set_static_ip(void)
+{
+    if (!g_cfg.sta_ip[0]) return;
+    esp_netif_ip_info_t info = {0};
+    info.ip.addr = ipaddr_addr(g_cfg.sta_ip);
+    info.netmask.addr = ipaddr_addr(g_cfg.sta_mask);
+    if (g_cfg.sta_gw[0]) info.gw.addr = ipaddr_addr(g_cfg.sta_gw);
+    esp_err_t e = esp_netif_dhcpc_stop(s_sta);
+    if (e == ESP_OK) e = esp_netif_set_ip_info(s_sta, &info);
+    if (e != ESP_OK) {
+        ESP_LOGE(TAG, "fixed IP address not set (%s), using DHCP", esp_err_to_name(e));
+        esp_netif_dhcpc_start(s_sta);
+        return;
+    }
+    const char *dns = g_cfg.sta_dns[0] ? g_cfg.sta_dns : g_cfg.sta_gw;
+    if (dns[0]) {
+        esp_netif_dns_info_t di = {0};
+        di.ip.type = ESP_IPADDR_TYPE_V4;
+        di.ip.u_addr.ip4.addr = ipaddr_addr(dns);
+        esp_netif_set_dns_info(s_sta, ESP_NETIF_DNS_MAIN, &di);
+    }
+    ESP_LOGI(TAG, "fixed IP address %s, mask %s, gateway %s", g_cfg.sta_ip, g_cfg.sta_mask, g_cfg.sta_gw[0] ? g_cfg.sta_gw : "-");
+}
+
 static void start_ap(void)
 {
     s_ap_mode = true;
@@ -344,7 +372,7 @@ void net_init(void)
     ESP_ERROR_CHECK(esp_wifi_init(&cfg));
     ESP_ERROR_CHECK(esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_wifi, NULL));
     ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_wifi, NULL));
-    xTaskCreate(button_task, "button", 2560, NULL, 3, NULL);
+    xTaskCreate(button_task, "button", 3072, NULL, 3, NULL);
 
     wifi_config_t wc = {0};
     esp_wifi_get_config(WIFI_IF_STA, &wc);       /* persisted by the Wi-Fi driver */
@@ -360,6 +388,7 @@ void net_init(void)
     }
     s_sta = esp_netif_create_default_wifi_sta();
     esp_netif_set_hostname(s_sta, g_cfg.hostname);
+    set_static_ip();
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
     ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &wc));
     ESP_ERROR_CHECK(esp_wifi_start());

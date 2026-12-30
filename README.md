@@ -70,7 +70,7 @@ Result: off → turned on, logged in, jailbroken. Rest mode → woken up, jailbr
    ```
    esptool --chip esp32 write-flash 0x0 ps5-remote-factory.bin
    ```
-2. **Wi-Fi:** join the access point `PS5-Remote-XXXX` and open `http://192.168.4.1/` › *Device* › *Wi-Fi*.
+2. **Wi-Fi:** join the access point `PS5-Remote-XXXX` and open `http://192.168.4.1/` › *Device* › *Wi-Fi*. If your network has no DHCP server, set a [fixed IP address](#fixed-ip-address) there as well.
 3. **Pair the keyboard:** web UI › *Device* › *Pairing mode*, then on the console *Settings › Accessories › General › Bluetooth Accessories* › **PS5 Remote Keyboard**.
 4. **Controller address:** the wake needs the Bluetooth address of a controller paired with the console. Read it with a USB-connected controller, e.g. with `tools/ps_addresses.py` from [wake-on-pad](https://github.com/indieisaconcept/wake-on-pad) or [pywakepsx-on-bt](https://github.com/FreeTHX/pywakepsx-on-bt), and enter it in *Settings › Wake*. The console address can stay empty: the paired keyboard host is used.
 5. **Console IP:** *Settings › Turn on*. Recommended: the ESP then knows whether the console is off, in rest mode or on, when it has booted, and whether it is jailbroken. If the ESP is in a separate VLAN, allow it to reach the console (ICMP, UDP 9302, TCP jailbreak port).
@@ -96,7 +96,16 @@ The header shows the firmware version, device status, keyboard, console, jailbre
 
 **Login:** set *Settings › Device & access › Web UI password* to require a password for the web UI and the HTTP API (HTTP Basic auth, any user name, e.g. `curl -u admin:<password> ...`). Without it, anyone in the network - or connected to the setup access point - can control the device and upload firmware. MQTT is not affected.
 
-Holding the **BOOT** button for 5 s forgets Wi-Fi and opens the setup access point. The LED (GPIO2) is on while the keyboard is connected.
+Holding the **BOOT** button for 5 s forgets Wi-Fi and the fixed IP address and opens the setup access point. The LED (GPIO2) is on while the keyboard is connected.
+
+### Fixed IP address
+
+By default the router assigns the device's address (DHCP). For a network without DHCP choose *Device › Wi-Fi › IP address of this device* › **Fixed**, also during the first setup, and enter the address and the subnet mask. The gateway is optional and only needed to reach other networks. If the DNS server is empty, the gateway is used. Leave the SSID empty to change only the address.
+
+- Choose an address that no other device uses and that the router does not hand out itself. The device does not check for duplicates.
+- After saving, the device restarts and is only reachable at the new address.
+- If it cannot be reached any more, hold **BOOT** for 5 s and set it up again. Macros and all other settings are kept.
+- The address is stored with the Wi-Fi settings: it is not part of a backup, and restoring one does not change it.
 
 ## Backup, sharing and restore
 
@@ -197,7 +206,7 @@ MQTT topics: `ps5remote/<id>/state`, `…/settings`, `…/macro_steps`, commands
 | POST | `/api/quick/start?id=<n>` | run a quick start |
 | POST | `/api/record/start`, `/api/record/stop?name=<name>` | recording |
 | POST | `/api/pair`, `/api/unpair`, `/api/connect`, `/api/disconnect` | keyboard |
-| POST | `/api/wifi` | `ssid=…&password=…`, restarts |
+| POST | `/api/wifi` | `ssid=…&password=…` and/or `ip_mode=static&ip=…&mask=…&gateway=…&dns=…` or `ip_mode=dhcp`, restarts. `mask`, `gateway` and `dns` are optional. `/api/settings` shows the address as `sta_ip`, `sta_mask`, `sta_gw` and `sta_dns` (read only) |
 | POST | `/api/ota` | body = firmware.bin |
 | POST | `/api/reboot` | restart |
 | GET | `/api/backup?macros=1&settings=1` | backup JSON (no passwords, no Wi-Fi) |

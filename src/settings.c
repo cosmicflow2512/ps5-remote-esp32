@@ -17,7 +17,7 @@ static const char *TAG = "settings";
 settings_t g_cfg;
 
 typedef enum { F_STR, F_U8, F_U16, F_U32 } ftype_t;
-typedef enum { V_NONE, V_MAC, V_IP, V_MACRO, V_HOST, V_URI } fval_t;
+typedef enum { V_NONE, V_MAC, V_IP, V_MACRO, V_HOST, V_URI, V_ADDR } fval_t;
 
 /* NVS keys are limited to 15 characters */
 static const char *nvs_key(const char *k)
@@ -55,6 +55,10 @@ static const field_t FIELDS[] = {
     N(connect_attempts, F_U8, 1, 30),
     S(hostname, V_HOST, false),
     S(bt_name, V_NONE, false),
+    S(sta_ip, V_ADDR, false),
+    S(sta_mask, V_ADDR, false),
+    S(sta_gw, V_ADDR, false),
+    S(sta_dns, V_ADDR, false),
     S(mqtt_uri, V_URI, false),
     S(mqtt_user, V_NONE, false),
     S(mqtt_pass, V_NONE, true),
@@ -148,6 +152,8 @@ bool settings_set(const char *key, const char *value, char *err, size_t errlen)
 {
     const field_t *f = find(key);
     if (!f) { snprintf(err, errlen, "unknown setting: %s", key); return false; }
+    /* one wrong value would make the device unreachable */
+    if (f->val == V_ADDR) { snprintf(err, errlen, "%s: set the IP address with /api/wifi", key); return false; }
     uint8_t *base = (uint8_t *)&g_cfg + f->off;
     if (f->type == F_STR) {
         char v[128];
@@ -178,6 +184,80 @@ bool settings_set(const char *key, const char *value, char *err, size_t errlen)
     default: break;
     }
     return true;
+}
+
+/* a.b.c.d with decimal numbers only (ip4addr_aton also accepts "10.1" and octal) */
+static bool parse_ip4(const char *s, uint32_t *out)
+{
+    uint32_t v = 0;
+    for (int i = 0; i < 4; i++) {
+        unsigned n = 0;
+        int digits = 0;
+        while (isdigit((unsigned char)*s) && digits < 3) { n = n * 10 + (unsigned)(*s++ - '0'); digits++; }
+        if (!digits || n > 255 || *s != (i < 3 ? '.' : 0)) return false;
+        if (i < 3) s++;
+        v = (v << 8) | n;
+    }
+    *out = v;
+    return true;
+}
+
+static void format_ip4(uint32_t v, char out[IP_STR_LEN])
+{
+    snprintf(out, IP_STR_LEN, "%u.%u.%u.%u", (unsigned)(v >> 24), (unsigned)((v >> 16) & 255),
+             (unsigned)((v >> 8) & 255), (unsigned)(v & 255));
+}
+
+/* an address a device can have: not 0.x, 127.x, multicast or reserved */
+static bool unicast(uint32_t v)
+{
+    uint32_t a = v >> 24;
+    return a != 0 && a != 127 && a < 224;
+}
+
+bool settings_set_address(const char *ip, const char *mask, const char *gw, const char *dns, char *err, size_t errlen)
+{
+    uint32_t i, m = 0xFFFFFF00, g = 0, d = 0;
+    if (!ip[0]) {
+        g_cfg.sta_ip[0] = g_cfg.sta_mask[0] = g_cfg.sta_gw[0] = g_cfg.sta_dns[0] = 0;
+        return true;
+    }
+    if (!parse_ip4(ip, &i) || !unicast(i)) { snprintf(err, errlen, "IP address: expected e.g. 192.168.1.50"); return false; }
+    /* ones, then zeros; at least two usable addresses */
+    if (mask[0] && (!parse_ip4(mask, &m) || (~m & (~m + 1)) || m < 0xFF000000 || m > 0xFFFFFFFC)) {
+        snprintf(err, errlen, "subnet mask: expected e.g. 255.255.255.0");
+        return false;
+    }
+    if ((i & ~m) == 0 || (i & ~m) == ~m) {
+        snprintf(err, errlen, "IP address: this is the network's own or its broadcast address");
+        return false;
+    }
+    if (gw[0]) {
+        if (!parse_ip4(gw, &g) || !unicast(g)) { snprintf(err, errlen, "gateway: expected e.g. 192.168.1.1"); return false; }
+        if (g == i) { snprintf(err, errlen, "gateway: must not be the device's own address"); return false; }
+        if ((g & m) != (i & m) || (g & ~m) == 0 || (g & ~m) == ~m) {
+            snprintf(err, errlen, "gateway: not in the same network as the IP address");
+            return false;
+        }
+    }
+    if (dns[0] && (!parse_ip4(dns, &d) || !unicast(d))) { snprintf(err, errlen, "DNS server: expected e.g. 192.168.1.1"); return false; }
+    format_ip4(i, g_cfg.sta_ip);
+    format_ip4(m, g_cfg.sta_mask);
+    if (g) format_ip4(g, g_cfg.sta_gw); else g_cfg.sta_gw[0] = 0;
+    if (d) format_ip4(d, g_cfg.sta_dns); else g_cfg.sta_dns[0] = 0;
+    return true;
+}
+
+bool settings_save_address(void)
+{
+    nvs_handle_t h;
+    if (nvs_open(NS, NVS_READWRITE, &h) != ESP_OK) return false;
+    bool ok = nvs_set_str(h, "sta_ip", g_cfg.sta_ip) == ESP_OK && nvs_set_str(h, "sta_mask", g_cfg.sta_mask) == ESP_OK &&
+              nvs_set_str(h, "sta_gw", g_cfg.sta_gw) == ESP_OK && nvs_set_str(h, "sta_dns", g_cfg.sta_dns) == ESP_OK &&
+              nvs_commit(h) == ESP_OK;
+    nvs_close(h);
+    if (!ok) ESP_LOGE(TAG, "could not save the IP address");
+    return ok;
 }
 
 bool settings_get_str(const char *key, char *out, size_t len)
