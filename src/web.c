@@ -696,7 +696,8 @@ static esp_err_t h_backup(httpd_req_t *req)
 
 /* POST /api/restore?mode=merge|replace&name=<new name for a single macro>
    body: a backup (format ps5-remote-backup) or one shared macro (format ps5-remote-macro)
-   replace: 409 and nothing is changed if not all macros and quick starts can be stored.
+   replace: 409 and nothing is changed if not all macros and quick starts can be stored
+   (500 if the old ones could not be put back either).
    Otherwise ok is false if something was left out or needs attention (warnings). */
 static esp_err_t h_restore(httpd_req_t *req)
 {
@@ -721,6 +722,7 @@ static esp_err_t h_restore(httpd_req_t *req)
     cJSON *serr = cJSON_AddArrayToObject(res, "settings_errors");
     cJSON *warnings = cJSON_AddArrayToObject(res, "warnings");
     int applied = 0;
+    bool attention = false;
     char err[96];
 
     if (single) {
@@ -744,13 +746,16 @@ static esp_err_t h_restore(httpd_req_t *req)
         const cJSON *pays = cJSON_GetObjectItemCaseSensitive(root, "payloads"), *quick = cJSON_GetObjectItemCaseSensitive(root, "quick");
         int quicks = 0;
         if (replace) {
-            char why[128], msg[160];
-            if (!restore_replace(cJSON_IsObject(mac) ? mac : NULL, cJSON_IsArray(quick) ? quick : NULL, &quicks, warnings, why, sizeof(why))) {
+            char why[128], msg[200];
+            restore_t r = restore_replace(cJSON_IsObject(mac) ? mac : NULL, cJSON_IsArray(quick) ? quick : NULL, &quicks, warnings, why, sizeof(why));
+            if (r == RESTORE_UNCHANGED || r == RESTORE_BROKEN) {
                 cJSON_Delete(root);
                 cJSON_Delete(res);
-                snprintf(msg, sizeof(msg), "Nothing restored - %s", why);
-                return send_error(req, "409 Conflict", msg);
+                bool broken = r == RESTORE_BROKEN;
+                snprintf(msg, sizeof(msg), broken ? "Restore failed halfway, please check your macros - %s" : "Nothing restored - %s", why);
+                return send_error(req, broken ? "500 Internal Server Error" : "409 Conflict", msg);
             }
+            if (r == RESTORE_CHECK) attention = true;
             const cJSON *m;
             if (cJSON_IsObject(mac)) cJSON_ArrayForEach(m, mac) cJSON_AddItemToArray(imported, cJSON_CreateString(m->string));
         } else if (cJSON_IsObject(mac)) {
@@ -792,7 +797,7 @@ static esp_err_t h_restore(httpd_req_t *req)
         }
         if (cJSON_IsArray(quick)) {
             cJSON_AddNumberToObject(res, "quick_imported", quicks);
-            restore_check_quick(quick, warnings);
+            if (!restore_check_quick(quick, warnings)) attention = true;
         }
         const cJSON *set = cJSON_GetObjectItemCaseSensitive(root, "settings");
         if (cJSON_IsObject(set)) {
@@ -803,7 +808,7 @@ static esp_err_t h_restore(httpd_req_t *req)
                 if (!k || !strncmp(k, "has_", 4) || !strncmp(k, "sta_", 4) || !strcmp(k, "mqtt_pass") || !strcmp(k, "ui_pass")) continue;
                 char val[128];
                 if (cJSON_IsString(v)) strlcpy(val, v->valuestring, sizeof(val));
-                else if (cJSON_IsNumber(v)) snprintf(val, sizeof(val), "%.0f", v->valuedouble);
+                else if (cJSON_IsNumber(v)) snprintf(val, sizeof(val), "%.15g", v->valuedouble);    /* not rounded: settings_set refuses 20.5 */
                 else continue;
                 if (settings_set(k, val, err, sizeof(err))) applied++;
                 else cJSON_AddItemToArray(serr, cJSON_CreateString(err));
@@ -819,9 +824,11 @@ static esp_err_t h_restore(httpd_req_t *req)
         }
     }
     cJSON_Delete(root);
-    bool complete = !skipped->child && !serr->child && !warnings->child;
-    cJSON_AddBoolToObject(res, "ok", complete);
-    if (!complete) cJSON_AddStringToObject(res, "error", single ? skipped->child->valuestring : skipped->child || serr->child ? "not everything could be restored" : warnings->child->valuestring);
+    bool left_out = skipped->child || serr->child;
+    cJSON_AddBoolToObject(res, "ok", !left_out && !attention);
+    if (single && left_out) cJSON_AddStringToObject(res, "error", skipped->child->valuestring);
+    else if (left_out) cJSON_AddStringToObject(res, "error", "not everything could be restored");
+    else if (attention) cJSON_AddStringToObject(res, "error", warnings->child ? warnings->child->valuestring : "restored, please check your macros");
     cJSON_AddNumberToObject(res, "settings_applied", applied);
     char *out = cJSON_PrintUnformatted(res);
     cJSON_Delete(res);

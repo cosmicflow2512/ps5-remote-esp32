@@ -1310,7 +1310,7 @@ async function restore(){const f=$('#rsFile').files[0];if(!f)return toast('Choos
  try{$('#rsResult').textContent='';const r=await postRestore('mode='+mode,await f.text());
   const parts=[r.macros_imported.length+' macros imported',...(r.quick_imported?[r.quick_imported+' quick starts imported']:[]),r.settings_applied+' settings applied'];
   if(r.macros_skipped.length)parts.push('skipped: '+r.macros_skipped.join('; '));if(r.settings_errors.length)parts.push('setting errors: '+r.settings_errors.join('; '));if(r.warnings?.length)parts.push('please check: '+r.warnings.join('; '));
-  $('#rsResult').textContent=parts.join(' · ');toast(r.ok?'Restored':r.macros_skipped.length||r.settings_errors.length?'Not everything could be restored':'Restored, please check the notes',!r.ok);loadMacros();if(r.settings_applied)loadSettings()}catch(e){$('#rsResult').textContent=e.message;toast(e.message,1)}}
+  $('#rsResult').textContent=parts.join(' · ');toast(r.ok?'Restored':r.macros_skipped.length||r.settings_errors.length?'Not everything could be restored':'Restored, please check the notes',!r.ok);loadMacros();if(r.settings_applied)loadSettings()}catch(e){$('#rsResult').textContent=e.message;toast(e.message,1);loadMacros()}}
 async function factoryReset(){if(prompt('Type RESET to delete all settings, macros and pairings')!=='RESET')return;
  try{await api('/api/factory-reset',{method:'POST',body:'confirm=RESET&keep_wifi='+($('#frWifi').checked?1:0)});restarting('Device restarting after the reset…');
   toast($('#frWifi').checked?'Reset - restarting':'Reset - join the PS5-Remote-XXXX Wi-Fi to set it up again')}catch(e){toast(e.message,1)}}

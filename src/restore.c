@@ -74,21 +74,22 @@ static bool undo(const cJSON *old, int n)
     return ok;
 }
 
-bool restore_replace(const cJSON *macros, const cJSON *quick, int *quicks, cJSON *warnings, char *err, size_t errlen)
+restore_t restore_replace(const cJSON *macros, const cJSON *quick, int *quicks, cJSON *warnings, char *err, size_t errlen)
 {
     *quicks = 0;
-    if (macros && !macros_valid(macros, err, errlen)) return false;
-    if (quick && quick_replace(quick, false, err, errlen) < 0) return false;
+    if (macros && !macros_valid(macros, err, errlen)) return RESTORE_UNCHANGED;
+    if (quick && quick_replace(quick, false, err, errlen) < 0) return RESTORE_UNCHANGED;
 
     char *names = macro_list();
     cJSON *old = names ? remember_old(macros, names) : NULL;
     if (!old) {
         free(names);
         snprintf(err, errlen, "out of memory");
-        return false;
+        return RESTORE_UNCHANGED;
     }
     int done = 0;
     bool ok = true;
+    restore_t result = RESTORE_OK;
     const cJSON *o;
     cJSON_ArrayForEach(o, old) {
         ok = macro_store(o->string, cJSON_GetObjectItemCaseSensitive(macros, o->string)->valuestring, false);
@@ -98,10 +99,8 @@ bool restore_replace(const cJSON *macros, const cJSON *quick, int *quicks, cJSON
     if (ok && quick && (*quicks = quick_replace(quick, true, err, errlen)) < 0) ok = false;
     if (!ok) {
         *quicks = 0;
-        if (!undo(old, done)) {
-            ESP_LOGE(TAG, "could not put back all macros");
-            snprintf(err, errlen, "storage error, please check your macros");
-        }
+        result = undo(old, done) ? RESTORE_UNCHANGED : RESTORE_BROKEN;
+        if (result == RESTORE_BROKEN) ESP_LOGE(TAG, "%s, and could not put back all macros", err);
     } else {
         /* all new ones are stored: now remove the others and keep the versions from before */
         char *save = NULL;
@@ -111,26 +110,35 @@ bool restore_replace(const cJSON *macros, const cJSON *quick, int *quicks, cJSON
             snprintf(msg, sizeof(msg), "macro %s is not in the file but could not be deleted", n);
             ESP_LOGE(TAG, "%s", msg);
             cJSON_AddItemToArray(warnings, cJSON_CreateString(msg));
+            result = RESTORE_CHECK;
         }
         cJSON_ArrayForEach(o, old) if (cJSON_IsString(o)) macro_store(o->string, o->valuestring, true);
     }
     cJSON_Delete(old);
     free(names);
     app_notify();
-    return ok;
+    return result;
 }
 
-void restore_check_quick(const cJSON *quick, cJSON *warnings)
+bool restore_check_quick(const cJSON *quick, cJSON *warnings)
 {
+    if (!quick->child) return true;
     char *names = macro_list();
+    if (!names) {
+        cJSON_AddItemToArray(warnings, cJSON_CreateString("could not check whether the macros of the quick starts exist"));
+        return false;
+    }
+    bool ok = true;
     const cJSON *o;
-    if (names) cJSON_ArrayForEach(o, quick) {
+    cJSON_ArrayForEach(o, quick) {
         const char *name = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(o, "name"));
         const char *macro = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(o, "macro"));
         if (!name || !macro || !macro_name_valid(macro) || name_in_list(macro, names)) continue;
         char msg[120];
         snprintf(msg, sizeof(msg), "quick start %.39s: macro %s does not exist", name, macro);
         cJSON_AddItemToArray(warnings, cJSON_CreateString(msg));
+        ok = false;
     }
     free(names);
+    return ok;
 }
