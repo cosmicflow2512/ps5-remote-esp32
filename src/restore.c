@@ -74,7 +74,7 @@ static bool undo(const cJSON *old, int n)
     return ok;
 }
 
-bool restore_replace(const cJSON *macros, const cJSON *quick, int *quicks, char *err, size_t errlen)
+bool restore_replace(const cJSON *macros, const cJSON *quick, int *quicks, cJSON *warnings, char *err, size_t errlen)
 {
     *quicks = 0;
     if (macros && !macros_valid(macros, err, errlen)) return false;
@@ -106,7 +106,11 @@ bool restore_replace(const cJSON *macros, const cJSON *quick, int *quicks, char 
         /* all new ones are stored: now remove the others and keep the versions from before */
         char *save = NULL;
         for (char *n = macros ? strtok_r(names, ",", &save) : NULL; n; n = strtok_r(NULL, ",", &save)) {
-            if (!cJSON_GetObjectItemCaseSensitive(macros, n) && !macro_delete(n)) ESP_LOGE(TAG, "could not delete %s", n);
+            if (cJSON_GetObjectItemCaseSensitive(macros, n) || macro_delete(n)) continue;
+            char msg[80];
+            snprintf(msg, sizeof(msg), "macro %s is not in the file but could not be deleted", n);
+            ESP_LOGE(TAG, "%s", msg);
+            cJSON_AddItemToArray(warnings, cJSON_CreateString(msg));
         }
         cJSON_ArrayForEach(o, old) if (cJSON_IsString(o)) macro_store(o->string, o->valuestring, true);
     }
@@ -114,4 +118,19 @@ bool restore_replace(const cJSON *macros, const cJSON *quick, int *quicks, char 
     free(names);
     app_notify();
     return ok;
+}
+
+void restore_check_quick(const cJSON *quick, cJSON *warnings)
+{
+    char *names = macro_list();
+    const cJSON *o;
+    if (names) cJSON_ArrayForEach(o, quick) {
+        const char *name = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(o, "name"));
+        const char *macro = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(o, "macro"));
+        if (!name || !macro || !macro_name_valid(macro) || name_in_list(macro, names)) continue;
+        char msg[120];
+        snprintf(msg, sizeof(msg), "quick start %.39s: macro %s does not exist", name, macro);
+        cJSON_AddItemToArray(warnings, cJSON_CreateString(msg));
+    }
+    free(names);
 }

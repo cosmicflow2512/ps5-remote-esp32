@@ -697,7 +697,7 @@ static esp_err_t h_backup(httpd_req_t *req)
 /* POST /api/restore?mode=merge|replace&name=<new name for a single macro>
    body: a backup (format ps5-remote-backup) or one shared macro (format ps5-remote-macro)
    replace: 409 and nothing is changed if not all macros and quick starts can be stored.
-   Otherwise ok is false if something was left out. */
+   Otherwise ok is false if something was left out or needs attention (warnings). */
 static esp_err_t h_restore(httpd_req_t *req)
 {
     char *body = read_body(req, 32768);
@@ -719,6 +719,7 @@ static esp_err_t h_restore(httpd_req_t *req)
     cJSON *imported = cJSON_AddArrayToObject(res, "macros_imported");
     cJSON *skipped = cJSON_AddArrayToObject(res, "macros_skipped");
     cJSON *serr = cJSON_AddArrayToObject(res, "settings_errors");
+    cJSON *warnings = cJSON_AddArrayToObject(res, "warnings");
     int applied = 0;
     char err[96];
 
@@ -744,7 +745,7 @@ static esp_err_t h_restore(httpd_req_t *req)
         int quicks = 0;
         if (replace) {
             char why[128], msg[160];
-            if (!restore_replace(cJSON_IsObject(mac) ? mac : NULL, cJSON_IsArray(quick) ? quick : NULL, &quicks, why, sizeof(why))) {
+            if (!restore_replace(cJSON_IsObject(mac) ? mac : NULL, cJSON_IsArray(quick) ? quick : NULL, &quicks, warnings, why, sizeof(why))) {
                 cJSON_Delete(root);
                 cJSON_Delete(res);
                 snprintf(msg, sizeof(msg), "Nothing restored - %s", why);
@@ -789,7 +790,10 @@ static esp_err_t h_restore(httpd_req_t *req)
             snprintf(msg, sizeof(msg), "quick start %.39s: %s", name ? name : "", err);
             cJSON_AddItemToArray(skipped, cJSON_CreateString(msg));
         }
-        if (cJSON_IsArray(quick)) cJSON_AddNumberToObject(res, "quick_imported", quicks);
+        if (cJSON_IsArray(quick)) {
+            cJSON_AddNumberToObject(res, "quick_imported", quicks);
+            restore_check_quick(quick, warnings);
+        }
         const cJSON *set = cJSON_GetObjectItemCaseSensitive(root, "settings");
         if (cJSON_IsObject(set)) {
             settings_t before = g_cfg;
@@ -815,9 +819,9 @@ static esp_err_t h_restore(httpd_req_t *req)
         }
     }
     cJSON_Delete(root);
-    bool complete = !skipped->child && !serr->child;
+    bool complete = !skipped->child && !serr->child && !warnings->child;
     cJSON_AddBoolToObject(res, "ok", complete);
-    if (!complete) cJSON_AddStringToObject(res, "error", single ? skipped->child->valuestring : "not everything could be restored");
+    if (!complete) cJSON_AddStringToObject(res, "error", single ? skipped->child->valuestring : skipped->child || serr->child ? "not everything could be restored" : warnings->child->valuestring);
     cJSON_AddNumberToObject(res, "settings_applied", applied);
     char *out = cJSON_PrintUnformatted(res);
     cJSON_Delete(res);

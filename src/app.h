@@ -204,8 +204,11 @@ bool quick_enqueue(int id, const char *first, char *err, size_t errlen);   /* th
 
 /* ---------------------------------------------------------------- restore */
 
-/* Replaces all macros and quick starts by those of a backup (NULL = not in it). false: nothing was changed */
-bool restore_replace(const struct cJSON *macros, const struct cJSON *quick, int *quicks, char *err, size_t errlen);
+/* Replaces all macros and quick starts by those of a backup (NULL = not in it). false: nothing was changed.
+   warnings: array that gets a text for every old macro that could not be deleted */
+bool restore_replace(const struct cJSON *macros, const struct cJSON *quick, int *quicks, struct cJSON *warnings, char *err, size_t errlen);
+/* adds a text to warnings for every restored quick start whose macro does not exist */
+void restore_check_quick(const struct cJSON *quick, struct cJSON *warnings);
 
 /* ---------------------------------------------------------------- network */
 

@@ -8,16 +8,17 @@ All notable changes to this project. Versions follow [Semantic Versioning](https
 
 - **Backup:** with many macros, some were missing in the backup, in the macro list and in Home Assistant, without an error. A backup that cannot be read completely now fails instead.
 - **Restore with *Replace all*** checks the whole file first and deletes nothing until all macros and quick starts are stored. If that fails, everything stays as it was.
+- **Restore** tells you if a quick start uses a macro that does not exist, or if an old macro could not be deleted.
 - **Renaming a macro** also changes the macros that use it and the start macro.
 - **Macros that run themselves**, directly or through another macro, can no longer be saved.
 - **Nested macros:** a chain of four macros could be saved but failed with "macros nested too deep"; it runs now.
-- **Settings** refuse numbers followed by something else, such as `100ms` or `20.5`.
+- **Settings** refuse numbers followed by something else, such as `100ms`, `20.5` or `20.`.
 - Small memory leak when a ping to the console did not end in time.
 
 ### Changed
 
 - **MQTT:** retained messages on `…/set/…` are ignored, as already on `…/cmd/…`. They overwrote newer settings after every reconnect.
-- **HTTP API:** `/api/restore` answers `"ok": false` if something was left out, and 409 if *replace* changed nothing. `/api/macros/<name>?save=1` accepts `rename_from`.
+- **HTTP API:** `/api/restore` answers `"ok": false` if something was left out or needs attention (`warnings`), and 409 if *replace* changed nothing. `/api/macros/<name>?save=1` accepts `rename_from`.
 
 ## 1.3.0 - 2026-12-30
 
