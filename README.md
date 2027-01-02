@@ -205,7 +205,7 @@ MQTT topics: `ps5remote/<id>/state`, `…/settings`, `…/macro_steps`, commands
 | POST | `/api/key/<key>?times=3` / `?hold=1500` | one key |
 | POST | `/api/sequence` | body = sequence |
 | GET | `/api/macros` | all macros |
-| GET / POST / DELETE | `/api/macros/<name>` | get / run (turn-on macros turn the console on first) / delete; `?save=1` with body = save |
+| GET / POST / DELETE | `/api/macros/<name>` | get / run (turn-on macros turn the console on first) / delete; `?save=1` with body = save, `&rename_from=<old>` also changes everything that uses the old macro and deletes it |
 | GET | `/api/payloads` | stored payload list |
 | POST | `/api/payloads/load` | read the list from the Payload Manager on the console |
 | POST | `/api/payloads?ref=<id>` | change an entry, or add it: `&show=0/1`, `&update=0/1`, `&name=…`; `&delete=1` removes it |
@@ -221,7 +221,7 @@ MQTT topics: `ps5remote/<id>/state`, `…/settings`, `…/macro_steps`, commands
 | POST | `/api/update/install` | restart and install the latest release from GitHub. Setting `update_mode`: 0 = do not check, 1 = notice, 2 = automatic |
 | POST | `/api/reboot` | restart |
 | GET | `/api/backup?macros=1&settings=1` | backup JSON (no passwords, no Wi-Fi) |
-| POST | `/api/restore?mode=merge\|replace` | restore a backup or a single shared macro (`&name=` renames it) |
+| POST | `/api/restore?mode=merge\|replace` | restore a backup or a single shared macro (`&name=` renames it). `replace` changes nothing (409) unless all macros and quick starts can be stored. `ok` is `false` if something was left out |
 | GET | `/api/macros/<name>?export=1` | one macro as a shareable file |
 | GET | `/api/macros/<name>?previous=1`, `/api/macros?previous=1` | previous versions |
 | POST | `/api/forget-pairings` | remove all Bluetooth pairings |

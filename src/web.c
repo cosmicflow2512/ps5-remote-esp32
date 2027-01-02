@@ -156,9 +156,8 @@ static esp_err_t h_index(httpd_req_t *req)
 
 static esp_err_t h_status(httpd_req_t *req)
 {
-    char *buf = malloc(2048);
+    char *buf = app_status_json();
     if (!buf) return httpd_resp_send_500(req);
-    app_status_json(buf, 2048);
     esp_err_t r = send_json(req, "200 OK", buf);
     free(buf);
     return r;
@@ -262,19 +261,18 @@ static esp_err_t h_sequence(httpd_req_t *req)
 
 static esp_err_t h_macros_list(httpd_req_t *req)
 {
+    bool prev = query_int(req, "previous", 0, 0, 1);
+    char *names = prev ? macro_list_previous() : macro_list();
+    char *esc = malloc(SEQ_MAX_LEN * 2);
+    if (!names || !esc) { free(names); free(esc); return httpd_resp_send_500(req); }
     httpd_resp_set_type(req, "application/json");
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
     httpd_resp_sendstr_chunk(req, "{");
-    char names[512];
-    bool prev = query_int(req, "previous", 0, 0, 1);
-    if (prev) macro_list_previous(names, sizeof(names));
-    else macro_list(names, sizeof(names));
-    char *esc = malloc(SEQ_MAX_LEN * 2);
     bool first = true;
     char *save = NULL;
-    for (char *n = strtok_r(names, ",", &save); n && esc; n = strtok_r(NULL, ",", &save)) {
+    for (char *n = strtok_r(names, ",", &save); n; n = strtok_r(NULL, ",", &save)) {
         char *m = prev ? macro_load_previous(n) : macro_load(n);
-        if (!m) continue;
+        if (!m) { free(names); free(esc); return ESP_FAIL; }    /* cut the answer off rather than leave one out */
         json_escape(m, esc, SEQ_MAX_LEN * 2);
         if (!first) httpd_resp_sendstr_chunk(req, ",");
         httpd_resp_sendstr_chunk(req, "\"");
@@ -285,13 +283,14 @@ static esp_err_t h_macros_list(httpd_req_t *req)
         first = false;
         free(m);
     }
+    free(names);
     free(esc);
     httpd_resp_sendstr_chunk(req, "}");
     return httpd_resp_sendstr_chunk(req, NULL);
 }
 
 /* POST /api/macros/<name>          run
-   POST /api/macros/<name>?save=1   store body (sequence)
+   POST /api/macros/<name>?save=1   store body (sequence); &rename_from=<old> also changes what uses old, and deletes it
    POST /api/macros/<name>?delete=1 delete  (also DELETE)
    GET  /api/macros/<name>          return sequence */
 static esp_err_t h_macro(httpd_req_t *req)
@@ -308,10 +307,19 @@ static esp_err_t h_macro(httpd_req_t *req)
         return macro_delete(name) ? send_ok(req) : send_error(req, "500 Internal Server Error", "could not delete macro");
     }
     if (query_int(req, "save", 0, 0, 1) || req->method == HTTP_PUT) {
+        char from[MACRO_NAME_MAX + 1], err[160];
+        if (!query_macro_name(req, "rename_from", from)) return send_error(req, "400 Bad Request", BAD_MACRO_NAME);
         char *body = read_body(req, SEQ_MAX_LEN);
         if (!body) return send_error(req, "400 Bad Request", "send the sequence as body");
-        char err[96];
-        if (!kb_validate(body, err, sizeof(err))) { free(body); return send_error(req, "400 Bad Request", err); }
+        if (from[0] && strcmp(from, name) != 0) {
+            char *old = macro_load(from);
+            bool known = old != NULL, done = known && macro_rename(from, name, body, err, sizeof(err));
+            free(old);
+            free(body);
+            if (!known) return send_error(req, "404 Not Found", "unknown macro");
+            return done ? send_ok(req) : send_error(req, "409 Conflict", err);
+        }
+        if (!macro_check(name, body, err, sizeof(err))) { free(body); return send_error(req, "400 Bad Request", err); }
         bool ok = macro_save(name, body);
         free(body);
         return ok ? send_ok(req) : send_error(req, "500 Internal Server Error", "could not save macro");
@@ -623,37 +631,28 @@ static esp_err_t h_log_clear(httpd_req_t *req)
 /* ---------------------------------------------------------- backup/restore */
 
 /* moves the array key out of json (freed) into root */
-static void add_list(cJSON *root, const char *key, char *json)
+static bool add_list(cJSON *root, const char *key, char *json)
 {
     cJSON *o = json ? cJSON_Parse(json) : NULL;
     cJSON *arr = cJSON_DetachItemFromObjectCaseSensitive(o, key);
-    if (arr) cJSON_AddItemToObject(root, key, arr);
+    bool ok = arr && cJSON_AddItemToObject(root, key, arr);
     cJSON_Delete(o);
     cJSON_free(json);
+    return ok;
 }
 
-/* quick starts of a backup; returns how many were stored */
-static int restore_quick(const cJSON *arr, bool replace, cJSON *skipped)
+static bool add_macros(cJSON *root)
 {
-    int stored = 0;
-    char err[96], msg[160];
-    if (replace) for (int id = 1; id <= QUICK_MAX; id++) quick_remove(id, err, sizeof(err));
-    const cJSON *o, *r;
-    cJSON_ArrayForEach(o, arr) {
-        const cJSON *name = cJSON_GetObjectItemCaseSensitive(o, "name"), *macro = cJSON_GetObjectItemCaseSensitive(o, "macro");
-        const cJSON *id = cJSON_GetObjectItemCaseSensitive(o, "id");
-        char *refs = calloc(1, SEQ_MAX_LEN);
-        size_t n = 0;
-        cJSON_ArrayForEach(r, cJSON_GetObjectItemCaseSensitive(o, "payloads")) {
-            if (refs && cJSON_IsString(r) && n < SEQ_MAX_LEN) n += (size_t)snprintf(refs + n, SEQ_MAX_LEN - n, "%s%s", n ? "," : "", r->valuestring);
-        }
-        if (!refs || n >= SEQ_MAX_LEN || !cJSON_IsString(name) || !cJSON_IsString(macro)) snprintf(err, sizeof(err), "not valid");
-        else if (quick_restore(cJSON_IsNumber(id) ? id->valueint : 0, name->valuestring, macro->valuestring, refs, err, sizeof(err))) { stored++; free(refs); continue; }
-        free(refs);
-        snprintf(msg, sizeof(msg), "quick start %.39s: %s", cJSON_IsString(name) ? name->valuestring : "", err);
-        cJSON_AddItemToArray(skipped, cJSON_CreateString(msg));
+    cJSON *mac = cJSON_AddObjectToObject(root, "macros");
+    char *names = macro_list(), *save = NULL;
+    bool ok = mac && names;
+    for (char *n = ok ? strtok_r(names, ",", &save) : NULL; n && ok; n = strtok_r(NULL, ",", &save)) {
+        char *m = macro_load(n);
+        ok = m && cJSON_AddStringToObject(mac, n, m);
+        free(m);
     }
-    return stored;
+    free(names);
+    return ok;
 }
 
 /* GET /api/backup?macros=1&settings=1  - passwords (MQTT, web UI) and Wi-Fi are never included */
@@ -661,11 +660,13 @@ static esp_err_t h_backup(httpd_req_t *req)
 {
     bool with_macros = query_int(req, "macros", 1, 0, 1);
     bool with_settings = query_int(req, "settings", 1, 0, 1);
+    bool ok = true;
     cJSON *root = cJSON_CreateObject();
     cJSON_AddStringToObject(root, "format", "ps5-remote-backup");
     cJSON_AddStringToObject(root, "firmware", FW_VERSION);
     if (with_settings) {
         char *buf = malloc(2048);
+        ok = false;
         if (buf) {
             settings_json(buf, 2048);
             cJSON *set = cJSON_Parse(buf);
@@ -679,25 +680,14 @@ static esp_err_t h_backup(httpd_req_t *req)
                     if (strncmp(it->string, "has_", 4) == 0 || strncmp(it->string, "sta_", 4) == 0) cJSON_DeleteItemFromObject(set, it->string);
                     it = next;
                 }
-                cJSON_AddItemToObject(root, "settings", set);
+                ok = cJSON_AddItemToObject(root, "settings", set);
             }
         }
     }
-    if (with_macros) {
-        cJSON *mac = cJSON_AddObjectToObject(root, "macros");
-        char names[512];
-        macro_list(names, sizeof(names));
-        char *save = NULL;
-        for (char *n = strtok_r(names, ",", &save); n; n = strtok_r(NULL, ",", &save)) {
-            char *m = macro_load(n);
-            if (m) { cJSON_AddStringToObject(mac, n, m); free(m); }
-        }
-        add_list(root, "quick", quick_json());
-        add_list(root, "payloads", payload_list_json());
-    }
-    char *out = cJSON_Print(root);
+    if (with_macros) ok = ok && add_macros(root) && add_list(root, "quick", quick_json()) && add_list(root, "payloads", payload_list_json());
+    char *out = ok ? cJSON_Print(root) : NULL;
     cJSON_Delete(root);
-    if (!out) return httpd_resp_send_500(req);
+    if (!out) return send_error(req, "500 Internal Server Error", "not enough memory for a complete backup, try again");
     httpd_resp_set_hdr(req, "Content-Disposition", "attachment; filename=\"ps5-remote-backup.json\"");
     esp_err_t r = send_json(req, "200 OK", out);
     cJSON_free(out);
@@ -705,7 +695,9 @@ static esp_err_t h_backup(httpd_req_t *req)
 }
 
 /* POST /api/restore?mode=merge|replace&name=<new name for a single macro>
-   body: a backup (format ps5-remote-backup) or one shared macro (format ps5-remote-macro) */
+   body: a backup (format ps5-remote-backup) or one shared macro (format ps5-remote-macro)
+   replace: 409 and nothing is changed if not all macros and quick starts can be stored.
+   Otherwise ok is false if something was left out. */
 static esp_err_t h_restore(httpd_req_t *req)
 {
     char *body = read_body(req, 32768);
@@ -739,7 +731,7 @@ static esp_err_t h_restore(httpd_req_t *req)
         for (char *p = name; *p; p++) *p = tolower((unsigned char)*p);
         if (!name_ok || !macro_name_valid(name) || !cJSON_IsString(sq)) {
             cJSON_AddItemToArray(skipped, cJSON_CreateString("invalid macro name or sequence"));
-        } else if (!kb_validate(sq->valuestring, err, sizeof(err))) {
+        } else if (!macro_check(name, sq->valuestring, err, sizeof(err))) {
             cJSON_AddItemToArray(skipped, cJSON_CreateString(err));
         } else if (macro_save(name, sq->valuestring)) {
             cJSON_AddItemToArray(imported, cJSON_CreateString(name));
@@ -748,15 +740,19 @@ static esp_err_t h_restore(httpd_req_t *req)
         }
     } else {
         cJSON *mac = cJSON_GetObjectItemCaseSensitive(root, "macros");
-        if (cJSON_IsObject(mac)) {
-            if (replace) {
-                char names[512];
-                macro_list(names, sizeof(names));
-                char *save = NULL;
-                for (char *n = strtok_r(names, ",", &save); n; n = strtok_r(NULL, ",", &save)) {
-                    if (!cJSON_GetObjectItemCaseSensitive(mac, n)) macro_delete(n);
-                }
+        const cJSON *pays = cJSON_GetObjectItemCaseSensitive(root, "payloads"), *quick = cJSON_GetObjectItemCaseSensitive(root, "quick");
+        int quicks = 0;
+        if (replace) {
+            char why[128], msg[160];
+            if (!restore_replace(cJSON_IsObject(mac) ? mac : NULL, cJSON_IsArray(quick) ? quick : NULL, &quicks, why, sizeof(why))) {
+                cJSON_Delete(root);
+                cJSON_Delete(res);
+                snprintf(msg, sizeof(msg), "Nothing restored - %s", why);
+                return send_error(req, "409 Conflict", msg);
             }
+            const cJSON *m;
+            if (cJSON_IsObject(mac)) cJSON_ArrayForEach(m, mac) cJSON_AddItemToArray(imported, cJSON_CreateString(m->string));
+        } else if (cJSON_IsObject(mac)) {
             /* A macro that uses macro:<other> is only valid once <other> exists, and the file
                can list them in any order: repeat until a pass imports nothing more. */
             bool progress = true, last = false;
@@ -769,7 +765,7 @@ static esp_err_t h_restore(httpd_req_t *req)
                     if (!macro_name_valid(m->string) || !cJSON_IsString(m)) {
                         snprintf(msg, sizeof(msg), "%.20s: invalid name or value", m->string);
                         cJSON_AddItemToArray(skipped, cJSON_CreateString(msg));
-                    } else if (!kb_validate(m->valuestring, err, sizeof(err))) {
+                    } else if (!macro_check(m->string, m->valuestring, err, sizeof(err))) {
                         if (!last) continue;
                         snprintf(msg, sizeof(msg), "%s: %s", m->string, err);
                         cJSON_AddItemToArray(skipped, cJSON_CreateString(msg));
@@ -784,9 +780,16 @@ static esp_err_t h_restore(httpd_req_t *req)
                 }
             }
         }
-        const cJSON *pays = cJSON_GetObjectItemCaseSensitive(root, "payloads"), *quick = cJSON_GetObjectItemCaseSensitive(root, "quick");
         if (cJSON_IsArray(pays) && !payload_restore(pays, err, sizeof(err))) cJSON_AddItemToArray(skipped, cJSON_CreateString(err));
-        if (cJSON_IsArray(quick)) cJSON_AddNumberToObject(res, "quick_imported", restore_quick(quick, replace, skipped));
+        const cJSON *q;
+        if (!replace && cJSON_IsArray(quick)) cJSON_ArrayForEach(q, quick) {
+            char msg[160];
+            if (quick_restore(q, err, sizeof(err))) { quicks++; continue; }
+            const char *name = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(q, "name"));
+            snprintf(msg, sizeof(msg), "quick start %.39s: %s", name ? name : "", err);
+            cJSON_AddItemToArray(skipped, cJSON_CreateString(msg));
+        }
+        if (cJSON_IsArray(quick)) cJSON_AddNumberToObject(res, "quick_imported", quicks);
         const cJSON *set = cJSON_GetObjectItemCaseSensitive(root, "settings");
         if (cJSON_IsObject(set)) {
             settings_t before = g_cfg;
@@ -812,7 +815,9 @@ static esp_err_t h_restore(httpd_req_t *req)
         }
     }
     cJSON_Delete(root);
-    cJSON_AddBoolToObject(res, "ok", true);
+    bool complete = !skipped->child && !serr->child;
+    cJSON_AddBoolToObject(res, "ok", complete);
+    if (!complete) cJSON_AddStringToObject(res, "error", single ? skipped->child->valuestring : "not everything could be restored");
     cJSON_AddNumberToObject(res, "settings_applied", applied);
     char *out = cJSON_PrintUnformatted(res);
     cJSON_Delete(res);

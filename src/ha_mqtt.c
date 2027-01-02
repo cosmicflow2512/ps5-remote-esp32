@@ -36,7 +36,7 @@ static EventGroupHandle_t s_ev;
 static volatile bool s_connected;
 static char s_node[24];        /* ps5remote_xxxxxx */
 static char s_base[40];        /* ps5remote/xxxxxx */
-static char s_macros_published[512];
+static char *s_macros_published;        /* names, comma separated */
 static char *s_payloads_published;      /* object ids, comma separated */
 static char s_sel_ref[PAYLOAD_REF_MAX + 1], s_sel_option[PAYLOAD_REF_MAX + 1];   /* payload chosen in the select */
 static char s_uri[96], s_user[48], s_pass[64], s_will[64];
@@ -122,22 +122,6 @@ static void disc_text_setting(const char *key, const char *name, int max, const 
     disc("text", key, name, x);
 }
 
-static int options_json(char *out, size_t n, const char *names)
-{
-    size_t o = snprintf(out, n, "[");
-    char tmp[512];
-    strlcpy(tmp, names, sizeof(tmp));
-    char *save = NULL;
-    int count = 0;
-    for (char *m = strtok_r(tmp, ",", &save); m && o < n; m = strtok_r(NULL, ",", &save)) {
-        o += snprintf(out + o, n - o, "%s\"%s\"", count ? "," : "", m);
-        count++;
-    }
-    if (count == 0 && o < n) o += snprintf(out + o, n - o, "\"-\"");
-    if (o < n) snprintf(out + o, n - o, "]");
-    return count;
-}
-
 static void disc_remove(const char *component, const char *obj)
 {
     char topic[224];
@@ -145,49 +129,51 @@ static void disc_remove(const char *component, const char *obj)
     pub(topic, "", true);
 }
 
-static bool name_in_list(const char *name, const char *list)
-{
-    size_t n = strlen(name);
-    for (const char *p = list; *p; ) {
-        const char *e = strchr(p, ',');
-        size_t l = e ? (size_t)(e - p) : strlen(p);
-        if (l == n && strncmp(p, name, n) == 0) return true;
-        if (!e) break;
-        p = e + 1;
-    }
-    return false;
-}
-
 /* macro select + one button per macro ("Run <name>") */
 static void disc_macros(void)
 {
-    char names[512], opts[640], x[1024];
-    macro_list(names, sizeof(names));
-    options_json(opts, sizeof(opts), names);
-    snprintf(x, sizeof(x),
-             "\"command_topic\":\"%s/set/selected_macro\",\"state_topic\":\"%s/state\","
-             "\"value_template\":\"{{ value_json.selected_macro }}\",\"options\":%s,\"icon\":\"mdi:playlist-edit\"",
-             s_base, s_base, opts);
+    char *names = macro_list(), *x = NULL;
+    if (!names) return;
+    /* "a,b" -> "a","b" */
+    size_t n = strlen(names), o = 0;
+    char *opts = malloc(n * 3 + 4);
+    if (opts) {
+        opts[o++] = '"';
+        for (const char *p = n ? names : "-"; *p; p++) {
+            if (*p == ',') { memcpy(opts + o, "\",\"", 3); o += 3; }
+            else opts[o++] = *p;
+        }
+        opts[o++] = '"';
+        opts[o] = 0;
+        if (asprintf(&x, "\"command_topic\":\"%s/set/selected_macro\",\"state_topic\":\"%s/state\","
+                     "\"value_template\":\"{{ value_json.selected_macro }}\",\"options\":[%s],\"icon\":\"mdi:playlist-edit\"",
+                     s_base, s_base, opts) < 0) x = NULL;
+        free(opts);
+    }
+    if (!x) { free(names); return; }
     disc("select", "selected_macro", "Macro to edit", x);
+    free(x);
 
-    char tmp[512], obj[32], label[40];
-    strlcpy(tmp, names, sizeof(tmp));
-    char *save = NULL;
-    for (char *m = strtok_r(tmp, ",", &save); m; m = strtok_r(NULL, ",", &save)) {
+    char obj[32], label[40];
+    for (const char *p = names; *p; ) {
+        int l = (int)strcspn(p, ",");
+        char m[MACRO_NAME_MAX + 1];
+        snprintf(m, sizeof(m), "%.*s", l, p);
         snprintf(obj, sizeof(obj), "macro_%s", m);
         snprintf(label, sizeof(label), "Run %s", m);
         disc_button(obj, label, "mdi:play-circle-outline", "run", m, NULL);
+        p += l + (p[l] == ',');
     }
     /* macros deleted since the last publish */
-    strlcpy(tmp, s_macros_published, sizeof(tmp));
-    save = NULL;
-    for (char *m = strtok_r(tmp, ",", &save); m; m = strtok_r(NULL, ",", &save)) {
+    char *save = NULL;
+    for (char *m = s_macros_published ? strtok_r(s_macros_published, ",", &save) : NULL; m; m = strtok_r(NULL, ",", &save)) {
         if (!name_in_list(m, names)) {
             snprintf(obj, sizeof(obj), "macro_%s", m);
             disc_remove("button", obj);
         }
     }
-    strlcpy(s_macros_published, names, sizeof(s_macros_published));
+    free(s_macros_published);
+    s_macros_published = names;
 }
 
 /* one button per payload that is switched on in the payload list ("Start <name>") */
@@ -365,9 +351,10 @@ static void publish_discovery(void)
 static void publish_state(void)
 {
     char topic[64];
-    app_status_json(s_buf, BUF_LEN);
+    char *st = app_status_json();
     snprintf(topic, sizeof(topic), "%s/state", s_base);
-    pub(topic, s_buf, true);
+    if (st) pub(topic, st, true);
+    free(st);
     settings_json(s_buf, BUF_LEN);
     snprintf(topic, sizeof(topic), "%s/settings", s_base);
     pub(topic, s_buf, true);
@@ -381,9 +368,9 @@ static void publish_state(void)
     free(m);
 
     /* macro list changed: refresh select options */
-    char names[512];
-    macro_list(names, sizeof(names));
-    if (strcmp(names, s_macros_published) != 0) disc_macros();
+    char *names = macro_list();
+    if (names && (!s_macros_published || strcmp(names, s_macros_published) != 0)) disc_macros();
+    free(names);
 }
 
 /* --------------------------------------------------------------- commands */
@@ -449,7 +436,7 @@ static void handle(const char *topic, const char *payload)
     } else if (!strcmp(t, "/set/macro_steps")) {
         const char *sel = app_selected_macro();
         if (!sel[0]) { app_set_error("select a macro first"); return; }
-        if (!kb_validate(payload, err, sizeof(err))) { app_set_error(err); app_notify(); return; }
+        if (!macro_check(sel, payload, err, sizeof(err))) { app_set_error(err); app_notify(); return; }
         if (!macro_save(sel, payload)) app_set_error("could not save macro");
         else app_set_error("");
     } else if (!strncmp(t, "/set/", 5)) {
@@ -485,16 +472,17 @@ static void on_mqtt(void *arg, esp_event_base_t base, int32_t id, void *data)
         break;
     case MQTT_EVENT_DATA: {
         if (ev->current_data_offset != 0 || ev->total_data_len != ev->data_len) break;   /* ignore fragments */
-        char topic[96], payload[SEQ_MAX_LEN];
+        char topic[96];
+        static char payload[SEQ_MAX_LEN];       /* only this task uses it, its stack is small */
         int tl = ev->topic_len < (int)sizeof(topic) - 1 ? ev->topic_len : (int)sizeof(topic) - 1;
         int pl = ev->data_len < (int)sizeof(payload) - 1 ? ev->data_len : (int)sizeof(payload) - 1;
         memcpy(topic, ev->topic, tl);
         topic[tl] = 0;
         memcpy(payload, ev->data, pl);
         payload[pl] = 0;
-        /* a retained command would run again on every reconnect */
-        if (ev->retain && strstr(topic, "/cmd/")) {
-            ESP_LOGW(TAG, "ignoring retained command on %s", topic);
+        /* a retained command or setting would be applied again on every reconnect */
+        if (ev->retain && strncmp(topic, s_base, strlen(s_base)) == 0) {
+            ESP_LOGW(TAG, "ignoring retained message on %s", topic);
             break;
         }
         handle(topic, payload);

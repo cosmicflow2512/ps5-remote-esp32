@@ -1157,13 +1157,8 @@ async function saveMacro(){
  if(name!==source&&macros[name]!==undefined&&!confirm('Replace macro "'+name+'"?'))return;
  lockEditor(true);
  try{
-  await api('/api/macros/'+name+'?save=1',{method:'POST',body:seq});
+  await api('/api/macros/'+name+'?save=1'+(source&&source!==name?'&rename_from='+source:''),{method:'POST',body:seq});
   editing=name;$('#mName').value=name;showTitle(name);$('#edDel').style.display='';toRaw();baseline=snapshot();
-  if(source&&source!==name){
-   try{await api('/api/macros/'+source+'?delete=1',{method:'POST',body:'x'})}
-   catch(e){return toast('Saved '+name+' but could not delete '+source,1)}
-   try{for(const q of quicks.filter(q=>q.macro===source))await postQuick(q.id,{...q,macro:name})}catch(e){toast(e.message,1)}
-  }
   toast('Saved');checkPrevious(name)
  }catch(e){toast(e.message,1)}finally{await loadMacros();lockEditor(false)}
 }
@@ -1289,6 +1284,8 @@ async function loadPayIcons(){
 }
 
 /* ---------------- share / import / previous ---------------- */
+/* a restore that left something out is no failure: its answer says what */
+async function postRestore(query,body){const r=await fetch('/api/restore?'+query,{method:'POST',body});let j={};try{j=await r.json()}catch(e){}if(!r.ok||!j.macros_imported)throw new Error(j.error||r.statusText);return j}
 function download(name,text){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
 async function shareMacro(n){try{const r=await fetch('/api/macros/'+n+'?export=1');if(!r.ok)throw new Error('export failed');const t=await r.text();download('ps5-remote-macro-'+n+'.json',t);
  try{await navigator.clipboard.writeText(t);toast('Downloaded and copied to the clipboard')}catch(e){toast('Downloaded')}}catch(e){toast(e.message,1)}}
@@ -1296,7 +1293,7 @@ async function importMacro(inp){const f=inp.files[0];inp.value='';if(!f)return;t
  let name=j.name||'';if(j.format=='ps5-remote-macro'){name=prompt('Save the macro as:',name);if(!name)return;name=name.trim().toLowerCase();
   if(!/^[a-z0-9_-]{1,15}$/.test(name))throw new Error('Name: a-z 0-9 _ - , max 15');
   if(macros[name]!==undefined&&!confirm('A macro named "'+name+'" already exists. Replace it?'))return}
- const r=await api('/api/restore?mode=merge'+(j.format=='ps5-remote-macro'?'&name='+encodeURIComponent(name):''),{method:'POST',body:t});
+ const r=await postRestore('mode=merge'+(j.format=='ps5-remote-macro'?'&name='+encodeURIComponent(name):''),t);
  toast(r.macros_imported.length?'Imported: '+r.macros_imported.join(', '):'Nothing imported: '+(r.macros_skipped[0]||''),!r.macros_imported.length);loadMacros()}catch(e){toast(e.message,1)}}
 async function checkPrevious(n){$('#edPrev').style.display='none';if(!n)return;try{const r=await fetch('/api/macros/'+n+'?previous=1');if(r.ok&&editing===n)$('#edPrev').style.display=''}catch(e){}}
 async function loadPrevious(){if(!editing||recTarget||working)return;if(dirty()&&!confirm('Discard changes and load previous version?'))return;lockEditor(true);try{const j=await api('/api/macros/'+editing+'?previous=1');load(j.sequence);toast('Previous version loaded - click Save to keep it')}catch(e){toast(e.message,1)}finally{lockEditor(false)}}
@@ -1306,14 +1303,14 @@ async function restoreDeleted(n){try{const j=await api('/api/macros/'+n+'?previo
 
 /* ---------------- backup / restore / reset ---------------- */
 async function backup(){const m=$('#bkMacros').checked,s=$('#bkSettings').checked;if(!m&&!s)return toast('Choose macros and/or settings',1);
- try{const r=await fetch('/api/backup?macros='+(m?1:0)+'&settings='+(s?1:0));if(!r.ok)throw new Error('backup failed');
+ try{const r=await fetch('/api/backup?macros='+(m?1:0)+'&settings='+(s?1:0));if(!r.ok)throw new Error((await r.json().catch(()=>({}))).error||'backup failed');
   const d=new Date().toISOString().slice(0,10);download('ps5-remote-backup-'+d+'.json',await r.text());toast('Backup downloaded')}catch(e){toast(e.message,1)}}
 async function restore(){const f=$('#rsFile').files[0];if(!f)return toast('Choose a backup file',1);const mode=document.querySelector('input[name=rsMode]:checked').value;
  if(mode=='replace'&&!confirm('Macros and quick starts that are not in the file will be deleted. Continue?'))return;
- try{const r=await api('/api/restore?mode='+mode,{method:'POST',body:await f.text()});
+ try{$('#rsResult').textContent='';const r=await postRestore('mode='+mode,await f.text());
   const parts=[r.macros_imported.length+' macros imported',...(r.quick_imported?[r.quick_imported+' quick starts imported']:[]),r.settings_applied+' settings applied'];
   if(r.macros_skipped.length)parts.push('skipped: '+r.macros_skipped.join('; '));if(r.settings_errors.length)parts.push('setting errors: '+r.settings_errors.join('; '));
-  $('#rsResult').textContent=parts.join(' · ');toast('Restored');loadMacros();if(r.settings_applied)loadSettings()}catch(e){toast(e.message,1)}}
+  $('#rsResult').textContent=parts.join(' · ');toast(r.ok?'Restored':'Not everything could be restored',!r.ok);loadMacros();if(r.settings_applied)loadSettings()}catch(e){$('#rsResult').textContent=e.message;toast(e.message,1)}}
 async function factoryReset(){if(prompt('Type RESET to delete all settings, macros and pairings')!=='RESET')return;
  try{await api('/api/factory-reset',{method:'POST',body:'confirm=RESET&keep_wifi='+($('#frWifi').checked?1:0)});restarting('Device restarting after the reset…');
   toast($('#frWifi').checked?'Reset - restarting':'Reset - join the PS5-Remote-XXXX Wi-Fi to set it up again')}catch(e){toast(e.message,1)}}

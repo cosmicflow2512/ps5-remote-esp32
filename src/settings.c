@@ -174,7 +174,9 @@ bool settings_set(const char *key, const char *value, char *err, size_t errlen)
     }
     char *end = NULL;
     long n = strtol(value, &end, 10);
-    if (end == value) { snprintf(err, errlen, "%s: number expected", key); return false; }
+    if (end != value && *end == '.') end += 1 + strspn(end + 1, "0");      /* 20.0 is fine, 20.5 is not */
+    while (end != value && isspace((unsigned char)*end)) end++;
+    if (end == value || *end) { snprintf(err, errlen, "%s: whole number expected", key); return false; }
     if (n < (long)f->min || n > (long)f->max) {
         snprintf(err, errlen, "%s: %lu..%lu", key, (unsigned long)f->min, (unsigned long)f->max);
         return false;

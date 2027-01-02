@@ -209,7 +209,7 @@ static bool list_save(const list_t *l, size_t *dropped)
 char *payload_list_json(void)
 {
     list_t l;
-    list_load(&l);
+    if (!list_load(&l)) { list_free(&l); return NULL; }
     cJSON *root = cJSON_CreateObject(), *arr = cJSON_AddArrayToObject(root, "payloads");
     for (size_t i = 0; i < l.n; i++) {
         if (l.v[i].flags & PAYLOAD_HIDDEN) continue;

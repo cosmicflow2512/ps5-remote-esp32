@@ -66,18 +66,31 @@ static quick_t *find(quicks_t *q, int id)
     return NULL;
 }
 
-static bool save(const quicks_t *q, char *err, size_t errlen)
+/* the stored form; NULL (and err) if it is too long */
+static char *encode(const quicks_t *q, char *err, size_t errlen)
 {
     char *buf = malloc(MAX_BYTES + 1);
+    if (!buf) { snprintf(err, errlen, "out of memory"); return NULL; }
     size_t o = 0;
-    for (int i = 0; buf && i < q->n && o <= MAX_BYTES; i++) {
+    buf[0] = 0;
+    for (int i = 0; i < q->n && o <= MAX_BYTES; i++) {
         o += (size_t)snprintf(buf + o, MAX_BYTES + 1 - o, "%d\t%s\t%s\t%s\n", q->v[i].id, q->v[i].name, q->v[i].macro, q->v[i].refs);
     }
-    if (o > MAX_BYTES) { free(buf); snprintf(err, errlen, "no space left - delete a quick start first"); return false; }
+    if (o <= MAX_BYTES) return buf;
+    free(buf);
+    snprintf(err, errlen, "no space left - delete a quick start first");
+    return NULL;
+}
+
+static bool save(const quicks_t *q, char *err, size_t errlen)
+{
+    char *buf = encode(q, err, errlen);
+    if (!buf) return false;
     nvs_handle_t h;
-    esp_err_t e = buf ? nvs_open(NVS_NS, NVS_READWRITE, &h) : ESP_ERR_NO_MEM;
+    esp_err_t e = nvs_open(NVS_NS, NVS_READWRITE, &h);
     if (e == ESP_OK) {
-        e = o ? nvs_set_blob(h, NVS_KEY, buf, o) : nvs_erase_key(h, NVS_KEY);
+        e = buf[0] ? nvs_set_blob(h, NVS_KEY, buf, strlen(buf)) : nvs_erase_key(h, NVS_KEY);
+        if (!buf[0] && e == ESP_ERR_NVS_NOT_FOUND) e = ESP_OK;
         if (e == ESP_OK) e = nvs_commit(h);
         nvs_close(h);
     }
@@ -94,7 +107,7 @@ static bool save(const quicks_t *q, char *err, size_t errlen)
 char *quick_json(void)
 {
     quicks_t q;
-    load(&q);
+    if (!load(&q)) { free(q.buf); return NULL; }
     cJSON *root = cJSON_CreateObject(), *arr = cJSON_AddArrayToObject(root, "quick");
     for (int i = 0; i < q.n; i++) {
         cJSON *o = cJSON_CreateObject();
@@ -122,11 +135,11 @@ bool quick_name(int id, char *name, size_t len)
     return it != NULL;
 }
 
-/* restore: overwrite the one with the same name, else add it with this number if that is free */
-static bool store(int id, bool restore, const char *name, const char *macro, const char *refs, char *err, size_t errlen)
+/* the cleaned name (caller frees), or NULL and err if this is not a valid quick start */
+static char *check(const char *name, const char *macro, const char *refs, char *err, size_t errlen)
 {
-    if (macro[0] && !macro_name_valid(macro)) { snprintf(err, errlen, "unknown macro"); return false; }
-    if (!macro[0] && !refs[0]) { snprintf(err, errlen, "choose a macro or a payload"); return false; }
+    if (macro[0] && !macro_name_valid(macro)) { snprintf(err, errlen, "unknown macro"); return NULL; }
+    if (!macro[0] && !refs[0]) { snprintf(err, errlen, "choose a macro or a payload"); return NULL; }
     size_t seq = strlen("macro:") + strlen(macro);
     for (const char *p = refs; *p; ) {
         size_t n = strcspn(p, ",");
@@ -134,13 +147,21 @@ static bool store(int id, bool restore, const char *name, const char *macro, con
         if (n >= sizeof(ref)) n = sizeof(ref) - 1;
         memcpy(ref, p, n);
         ref[n] = 0;
-        if (!payload_ref_valid(ref) || (p[n] && p[n] != ',')) { snprintf(err, errlen, "invalid payload id"); return false; }
+        if (!payload_ref_valid(ref) || (p[n] && p[n] != ',')) { snprintf(err, errlen, "invalid payload id"); return NULL; }
         seq += n + strlen(", payload:");
         p += n + (p[n] == ',');
     }
-    if (seq >= SEQ_MAX_LEN) { snprintf(err, errlen, "too many payloads"); return false; }
+    if (seq >= SEQ_MAX_LEN) { snprintf(err, errlen, "too many payloads"); return NULL; }
     char *clean = name_clean(name);
-    if (!clean || !clean[0]) { free(clean); snprintf(err, errlen, "enter a name"); return false; }
+    if (!clean || !clean[0]) { free(clean); snprintf(err, errlen, "enter a name"); return NULL; }
+    return clean;
+}
+
+/* restore: overwrite the one with the same name, else add it with this number if that is free */
+static bool store(int id, bool restore, const char *name, const char *macro, const char *refs, char *err, size_t errlen)
+{
+    char *clean = check(name, macro, refs, err, errlen);
+    if (!clean) return false;
 
     xSemaphoreTake(s_lock, portMAX_DELAY);
     quicks_t q;
@@ -176,9 +197,93 @@ bool quick_set(int id, const char *name, const char *macro, const char *refs, ch
     return store(id, false, name, macro, refs, err, errlen);
 }
 
-bool quick_restore(int id, const char *name, const char *macro, const char *refs, char *err, size_t errlen)
+/* One quick start of a backup. refs (caller frees) = its payloads, comma separated; false if it is not valid. */
+static bool parse(const cJSON *o, const char **name, const char **macro, char **refs, char *err, size_t errlen)
 {
-    return store(id, true, name, macro, refs, err, errlen);
+    *name = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(o, "name"));
+    *macro = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(o, "macro"));
+    *refs = calloc(1, SEQ_MAX_LEN);
+    if (!*refs) { snprintf(err, errlen, "out of memory"); return false; }
+    size_t n = 0;
+    bool ok = *name && *macro;
+    const cJSON *r;
+    cJSON_ArrayForEach(r, cJSON_GetObjectItemCaseSensitive(o, "payloads")) {
+        if (!cJSON_IsString(r)) ok = false;
+        if (ok) n += (size_t)snprintf(*refs + n, SEQ_MAX_LEN - n, "%s%s", n ? "," : "", r->valuestring);
+        if (n >= SEQ_MAX_LEN) ok = false;
+        if (!ok) break;
+    }
+    if (!ok) snprintf(err, errlen, "not valid");
+    return ok;
+}
+
+static int json_id(const cJSON *o)
+{
+    const cJSON *id = cJSON_GetObjectItemCaseSensitive(o, "id");
+    return cJSON_IsNumber(id) ? id->valueint : 0;
+}
+
+bool quick_restore(const cJSON *o, char *err, size_t errlen)
+{
+    const char *name, *macro;
+    char *refs;
+    bool ok = parse(o, &name, &macro, &refs, err, errlen) && store(json_id(o), true, name, macro, refs, err, errlen);
+    free(refs);
+    return ok;
+}
+
+int quick_replace(const cJSON *arr, bool write, char *err, size_t errlen)
+{
+    quicks_t q = {0};
+    const cJSON *o;
+    char why[64];
+    bool ok = true;
+    cJSON_ArrayForEach(o, arr) {
+        const char *name, *macro;
+        char *refs, *clean = NULL;
+        if (q.n >= QUICK_MAX) {
+            snprintf(err, errlen, "at most %d quick starts", QUICK_MAX);
+            ok = false;
+            break;
+        }
+        if (!parse(o, &name, &macro, &refs, why, sizeof(why)) || !(clean = check(name, macro, refs, why, sizeof(why)))) {
+            snprintf(err, errlen, "quick start %.39s: %s", name ? name : "", why);
+            free(refs);
+            ok = false;
+            break;
+        }
+        int id = json_id(o);
+        if (id < 1 || id > QUICK_MAX || find(&q, id)) for (id = 1; find(&q, id); id++) { }
+        q.v[q.n++] = (quick_t){.id = id, .name = clean, .macro = (char *)macro, .refs = refs};
+    }
+    if (ok && write) {
+        xSemaphoreTake(s_lock, portMAX_DELAY);
+        ok = save(&q, err, errlen);
+        xSemaphoreGive(s_lock);
+    } else if (ok) {
+        char *buf = encode(&q, err, errlen);
+        ok = buf != NULL;
+        free(buf);
+    }
+    for (int i = 0; i < q.n; i++) { free(q.v[i].name); free(q.v[i].refs); }
+    return ok ? q.n : -1;
+}
+
+bool quick_rename_macro(const char *from, const char *to, char *err, size_t errlen)
+{
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    quicks_t q;
+    bool ok = load(&q), changed = false;
+    if (!ok) snprintf(err, errlen, "could not read the quick starts");
+    for (int i = 0; ok && i < q.n; i++) {
+        if (strcmp(q.v[i].macro, from) != 0) continue;
+        q.v[i].macro = (char *)to;
+        changed = true;
+    }
+    if (changed) ok = save(&q, err, errlen);
+    free(q.buf);
+    xSemaphoreGive(s_lock);
+    return ok;
 }
 
 bool quick_remove(int id, char *err, size_t errlen)

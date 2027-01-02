@@ -135,9 +135,9 @@ void app_set_selected_macro(const char *name)
 
 const char *app_selected_macro(void) { return s_selected; }
 
-int app_status_json(char *buf, size_t len)
+char *app_status_json(void)
 {
-    char host[18] = "", err[200], wake[64], macros[400], sel[40], ssid_raw[33], ssid[72];
+    char host[18] = "", err[200], wake[64], sel[40], ssid_raw[33], ssid[72];
     const uint8_t *h = NULL;
     bool paired = kb_paired(&h);
     if (paired) bda_to_str(h, host, sizeof(host));
@@ -153,11 +153,12 @@ int app_status_json(char *buf, size_t len)
     xSemaphoreGive(s_lock);
     json_escape(app_last_wake(), wake, sizeof(wake));
     json_escape(s_selected, sel, sizeof(sel));
-    macro_list(macros, sizeof(macros));
     net_ssid(ssid_raw, sizeof(ssid_raw));
     json_escape(ssid_raw, ssid, sizeof(ssid));
     int on = ps5_online();
-    return snprintf(buf, len,
+    char *macros = macro_list(), *out = NULL;
+    if (!macros) return NULL;
+    int n = asprintf(&out,
         "{\"name\":\"" FW_NAME "\",\"version\":\"" FW_VERSION "\",\"status\":\"%s\",\"last_error\":\"%s\","
         "\"info\":\"%s\",\"activity\":\"%s\",\"activity_age_s\":%" PRIu32 ",\"last_wake\":\"%s\",\"ps5_online\":%s,\"console\":\"%s\",\"jailbroken\":%s,"
         "\"keyboard\":{\"paired\":%s,\"host\":\"%s\",\"connected\":%s,\"busy\":%s,\"pairing\":%s,"
@@ -172,6 +173,8 @@ int app_status_json(char *buf, size_t len)
         kb_sequences_done(), macros, sel, net_ip(), ssid, net_rssi(), net_ap_mode() ? "true" : "false",
         ha_mqtt_connected() ? "true" : "false", upd,
         (uint32_t)(esp_timer_get_time() / 1000000), (uint32_t)esp_get_free_heap_size());
+    free(macros);
+    return n < 0 ? NULL : out;
 }
 
 /* ------------------------------------------------------------ remote start */

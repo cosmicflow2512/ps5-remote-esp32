@@ -18,6 +18,7 @@
 #include "lwip/sockets.h"
 #include <fcntl.h>
 #include <errno.h>
+#include <stdatomic.h>
 #include "lwip/ip_addr.h"
 
 #include "app.h"
@@ -125,10 +126,23 @@ static void on_wifi(void *arg, esp_event_base_t base, int32_t id, void *data)
 typedef struct {
     SemaphoreHandle_t done;
     uint32_t          replies;
+    atomic_int        state;        /* whoever comes second (see below) frees the context */
 } ping_ctx_t;
+enum { PING_RUNNING, PING_ENDED, PING_ABANDONED };
+
+static void ping_free(ping_ctx_t *ctx)
+{
+    vSemaphoreDelete(ctx->done);
+    free(ctx);
+}
 
 static void ping_ok(esp_ping_handle_t h, void *arg) { ((ping_ctx_t *)arg)->replies++; }
-static void ping_end(esp_ping_handle_t h, void *arg) { xSemaphoreGive(((ping_ctx_t *)arg)->done); }
+static void ping_end(esp_ping_handle_t h, void *arg)
+{
+    ping_ctx_t *ctx = arg;
+    if (atomic_exchange(&ctx->state, PING_ENDED) == PING_ABANDONED) ping_free(ctx);
+    else xSemaphoreGive(ctx->done);
+}
 
 bool net_ping(const char *ip, int count, int timeout_ms)
 {
@@ -157,12 +171,12 @@ bool net_ping(const char *ip, int count, int timeout_ms)
         esp_ping_delete_session(h);
         ok = ctx->replies > 0;
     }
-    if (ended) {
-        vSemaphoreDelete(ctx->done);
-        free(ctx);
-    } else {
-        ESP_LOGW(TAG, "ping session did not end, leaving its context");   /* tiny leak instead of use-after-free */
+    if (!ended && atomic_exchange(&ctx->state, PING_ABANDONED) == PING_ENDED) {
+        xSemaphoreTake(ctx->done, portMAX_DELAY);       /* it ended just now and is about to give this */
+        ended = true;
     }
+    if (ended) ping_free(ctx);
+    else ESP_LOGW(TAG, "ping session still running, it frees its context when it ends");
     xSemaphoreGive(s_ping_lock);
     return ok;
 }

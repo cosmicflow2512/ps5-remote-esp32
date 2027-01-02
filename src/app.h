@@ -80,7 +80,7 @@ const char *app_last_error(void);
 const char *app_last_wake(void);
 void app_set_last_wake(const char *result);
 void app_notify(void);                       /* state changed: push to MQTT */
-int  app_status_json(char *buf, size_t len);
+char *app_status_json(void);                  /* caller frees; NULL = out of memory */
 void app_set_selected_macro(const char *name);
 const char *app_selected_macro(void);
 
@@ -111,6 +111,9 @@ void kb_init(void);
 bool kb_enqueue(const kb_cmd_t *cmd, char *err, size_t errlen);
 void kb_cmd_defaults(kb_cmd_t *cmd);
 bool kb_validate(const char *seq, char *err, size_t errlen);
+/* seq is to be stored as macro name; get returns a malloc'ed copy of the macros it uses, or NULL */
+typedef char *(*macro_get_t)(const char *name, const void *arg);
+bool kb_validate_macro(const char *name, const char *seq, macro_get_t get, const void *arg, char *err, size_t errlen);
 void kb_pair_start(void);
 void kb_unpair(void);
 void kb_disconnect(void);
@@ -129,16 +132,25 @@ void kb_record_key(const char *token);
 
 /* ------------------------------------------------------------------ macros */
 
+#define MACRO_NS       "macros"
+#define MACRO_PREV_NS  "macro_prev"          /* last version of each macro before a save or delete */
+
 char *macro_load(const char *name);          /* malloc'ed, caller frees */
 bool macro_save(const char *name, const char *seq);
 bool macro_delete(const char *name);
-/* fills names (comma separated) */
-int  macro_list(char *buf, size_t len);
+char *macro_list(void);                      /* all names, comma separated; caller frees. NULL = could not be read */
 char *macro_load_previous(const char *name);     /* last version before a save/delete, or NULL */
-int  macro_list_previous(char *buf, size_t len);
+char *macro_list_previous(void);
+bool name_in_list(const char *name, const char *list);   /* list: comma separated */
+/* could seq be stored as macro name, and do the macros that use it still run? */
+bool macro_check(const char *name, const char *seq, char *err, size_t errlen);
+/* saves seq as macro to, changes macros, quick starts and the start macro from from to to, then deletes from */
+bool macro_rename(const char *from, const char *to, const char *seq, char *err, size_t errlen);
+/* Only for restore.c: without keeping the version before, without a notification. previous = store as that version */
+bool macro_store(const char *name, const char *seq, bool previous);
+bool macro_erase(const char *name);
 void kb_forget_all(void);                        /* remove every Bluetooth bond and the paired host */
 void factory_reset(bool keep_wifi);              /* erases settings, macros, pairing (and Wi-Fi), restarts */
-int  macro_count(void);
 
 /* --------------------------------------------------------------- payloads */
 
@@ -179,13 +191,21 @@ char *quick_json(void);                          /* caller frees with cJSON_free
 bool quick_name(int id, char *name, size_t len);         /* false if there is no such quick start */
 /* id 0 = add one; refs = payload ids, comma separated */
 bool quick_set(int id, const char *name, const char *macro, const char *refs, char *err, size_t errlen);
-bool quick_restore(int id, const char *name, const char *macro, const char *refs, char *err, size_t errlen);   /* from a backup */
+bool quick_rename_macro(const char *from, const char *to, char *err, size_t errlen);
+bool quick_restore(const struct cJSON *o, char *err, size_t errlen);      /* one of a backup: overwrites the one with this name */
+/* all of a backup instead of the stored ones; returns how many, or -1 and changes nothing. write = false only checks */
+int  quick_replace(const struct cJSON *arr, bool write, char *err, size_t errlen);
 bool quick_remove(int id, char *err, size_t errlen);
 /* 1 = the console is being turned on first, 0 = queued, -1 = error */
 int  quick_start(int id, char *err, size_t errlen);
 int  quick_pending(const char *macro);           /* quick start with payloads whose macro waits for the console, or 0 */
 void quick_pending_clear(void);
 bool quick_enqueue(int id, const char *first, char *err, size_t errlen);   /* the steps in first, then the payloads */
+
+/* ---------------------------------------------------------------- restore */
+
+/* Replaces all macros and quick starts by those of a backup (NULL = not in it). false: nothing was changed */
+bool restore_replace(const struct cJSON *macros, const struct cJSON *quick, int *quicks, char *err, size_t errlen);
 
 /* ---------------------------------------------------------------- network */
 

@@ -40,9 +40,7 @@ static const char *TAG = "kb";
 #define CONNECT_TIMEOUT_MS  8000
 #define PAIRING_WINDOW_MS   120000
 #define CMD_QUEUE_LEN       4
-#define MACRO_NS            "macros"
-#define MACRO_PREV_NS       "macro_prev"   /* last version of each macro before a save or delete */
-#define MACRO_DEPTH_MAX     3
+#define MACRO_DEPTH_MAX     4              /* a macro runs as "macro:<name>", so it can nest three more */
 #define BIT_CONNECTED       BIT0
 #define BIT_CONN_FAIL       BIT1
 
@@ -153,109 +151,6 @@ static void apply_scan_mode(void)
     } else {
         esp_bt_gap_set_scan_mode(ESP_BT_NON_CONNECTABLE, ESP_BT_NON_DISCOVERABLE);
     }
-}
-
-/* ------------------------------------------------------------------ macros */
-
-char *macro_load(const char *name)
-{
-    nvs_handle_t h;
-    if (!macro_name_valid(name) || nvs_open(MACRO_NS, NVS_READONLY, &h) != ESP_OK) return NULL;
-    size_t len = 0;
-    char *out = NULL;
-    if (nvs_get_str(h, name, NULL, &len) == ESP_OK && len > 0 && len <= SEQ_MAX_LEN) {
-        out = malloc(len);
-        if (out && nvs_get_str(h, name, out, &len) != ESP_OK) {
-            free(out);
-            out = NULL;
-        }
-    }
-    nvs_close(h);
-    return out;
-}
-
-static void macro_keep_previous(const char *name)
-{
-    char *old = macro_load(name);
-    if (!old) return;
-    nvs_handle_t h;
-    if (nvs_open(MACRO_PREV_NS, NVS_READWRITE, &h) == ESP_OK) {
-        if (nvs_set_str(h, name, old) == ESP_OK) nvs_commit(h);
-        nvs_close(h);
-    }
-    free(old);
-}
-
-char *macro_load_previous(const char *name)
-{
-    nvs_handle_t h;
-    if (!macro_name_valid(name) || nvs_open(MACRO_PREV_NS, NVS_READONLY, &h) != ESP_OK) return NULL;
-    size_t len = 0;
-    char *out = NULL;
-    if (nvs_get_str(h, name, NULL, &len) == ESP_OK && len > 0 && len <= SEQ_MAX_LEN) {
-        out = malloc(len);
-        if (out && nvs_get_str(h, name, out, &len) != ESP_OK) { free(out); out = NULL; }
-    }
-    nvs_close(h);
-    return out;
-}
-
-static int list_ns(const char *ns, char *buf, size_t len)
-{
-    size_t o = 0;
-    int n = 0;
-    buf[0] = 0;
-    nvs_iterator_t it = NULL;
-    if (nvs_entry_find(NVS_DEFAULT_PART_NAME, ns, NVS_TYPE_STR, &it) == ESP_OK) {
-        do {
-            nvs_entry_info_t info;
-            nvs_entry_info(it, &info);
-            int w = snprintf(buf + o, len - o, "%s%s", n ? "," : "", info.key);
-            if (w < 0 || (size_t)w >= len - o) break;
-            o += w;
-            n++;
-        } while (nvs_entry_next(&it) == ESP_OK);
-    }
-    nvs_release_iterator(it);
-    return n;
-}
-
-int macro_list_previous(char *buf, size_t len) { return list_ns(MACRO_PREV_NS, buf, len); }
-
-bool macro_save(const char *name, const char *seq)
-{
-    nvs_handle_t h;
-    if (!macro_name_valid(name) || strlen(seq) >= SEQ_MAX_LEN) return false;
-    char *cur = macro_load(name);
-    bool same = cur && strcmp(cur, seq) == 0;
-    free(cur);
-    if (same) return true;
-    macro_keep_previous(name);
-    if (nvs_open(MACRO_NS, NVS_READWRITE, &h) != ESP_OK) return false;
-    bool ok = nvs_set_str(h, name, seq) == ESP_OK && nvs_commit(h) == ESP_OK;
-    nvs_close(h);
-    if (ok) app_notify();
-    return ok;
-}
-
-bool macro_delete(const char *name)
-{
-    nvs_handle_t h;
-    if (!macro_name_valid(name)) return false;
-    macro_keep_previous(name);
-    if (nvs_open(MACRO_NS, NVS_READWRITE, &h) != ESP_OK) return false;
-    bool ok = nvs_erase_key(h, name) == ESP_OK && nvs_commit(h) == ESP_OK;
-    nvs_close(h);
-    if (ok) app_notify();
-    return ok;
-}
-
-int macro_list(char *buf, size_t len) { return list_ns(MACRO_NS, buf, len); }
-
-int macro_count(void)
-{
-    char tmp[512];
-    return macro_list(tmp, sizeof(tmp));
 }
 
 /* ------------------------------------------------------- key table / parser */
@@ -397,9 +292,12 @@ static uint32_t scaled(uint32_t ms)
  *                      (handled by macro_begin())
  *   jailbroken:        the steps after it replace the macro's steps when the console
  *                      is already jailbroken; an empty list means "do nothing"
- * With execute=false the sequence is only validated.
+ * With execute=false the sequence is only validated. src: where macro: steps come from
+ * (NULL = the stored macros), and the macro that is validated.
  */
-static bool run_seq(const char *seq, const kb_cmd_t *cmd, bool execute, char *err, size_t errlen, int depth)
+typedef struct { const char *name; macro_get_t get; const void *arg; } macro_src_t;
+
+static bool run_seq(const char *seq, const kb_cmd_t *cmd, bool execute, char *err, size_t errlen, int depth, const macro_src_t *src)
 {
     char *copy = strdup(seq);
     if (!copy) { snprintf(err, errlen, "out of memory"); return false; }
@@ -433,10 +331,11 @@ static bool run_seq(const char *seq, const kb_cmd_t *cmd, bool execute, char *er
         steps++;
 
         if (strncmp(tok, "macro:", 6) == 0) {
+            if (src && strcmp(tok + 6, src->name) == 0) { snprintf(err, errlen, "macro %s would run itself", src->name); ok = false; break; }
             if (depth >= MACRO_DEPTH_MAX) { snprintf(err, errlen, "macros nested too deep"); ok = false; break; }
-            char *m = macro_load(tok + 6);
+            char *m = src ? src->get(tok + 6, src->arg) : macro_load(tok + 6);
             if (!m) { snprintf(err, errlen, "unknown macro: %s", tok + 6); ok = false; break; }
-            bool mok = run_seq(m, cmd, execute, err, errlen, depth + 1);
+            bool mok = run_seq(m, cmd, execute, err, errlen, depth + 1, src);
             free(m);
             if (!mok) { ok = false; break; }
             continue;
@@ -538,7 +437,14 @@ static bool run_seq(const char *seq, const kb_cmd_t *cmd, bool execute, char *er
 bool kb_validate(const char *seq, char *err, size_t errlen)
 {
     kb_cmd_t tmp = {.press_ms = 1, .gap_ms = 0};
-    return run_seq(seq, &tmp, false, err, errlen, 0);
+    return run_seq(seq, &tmp, false, err, errlen, 0, NULL);
+}
+
+bool kb_validate_macro(const char *name, const char *seq, macro_get_t get, const void *arg, char *err, size_t errlen)
+{
+    kb_cmd_t tmp = {.press_ms = 1, .gap_ms = 0};
+    macro_src_t src = {.name = name, .get = get, .arg = arg};
+    return run_seq(seq, &tmp, false, err, errlen, 1, &src);
 }
 
 /* false if the steps only wait or start payloads: those need no Bluetooth connection */
@@ -777,7 +683,7 @@ static void worker_task(void *arg)
                 ESP_LOGI(TAG, "run: %s", strstr(cmd.seq, "text:") ? "(sequence with text, not logged)" : cmd.seq);
                 app_set_activity("Running: %s", label);
                 int64_t t0 = esp_timer_get_time();
-                if (run_seq(cmd.seq, &cmd, true, err, sizeof(err), 0)) {
+                if (run_seq(cmd.seq, &cmd, true, err, sizeof(err), 0, NULL)) {
                     app_set_error("");
                     s.sequences_done++;
                     double secs = (esp_timer_get_time() - t0) / 1e6;
